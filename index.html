@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>School Portal</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0095f6">
+<style>
+:root{color-scheme:light;--bg:#fafafa;--card:#fff;--ink:#0f1419;--mute:#737373;--line:#efefef;--brand:#0095f6;--g:linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888)}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#121212;--ink:#f5f5f5;--mute:#a8a8a8;--line:#262626}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Noto Nastaliq Urdu","Noto Naskh Arabic",sans-serif}
+main{max-width:520px;margin:auto;padding:0 0 90px}
+h1,h2,h3{margin:8px 0;font-size:1.1rem}
+.pad{padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
+input,select,textarea,button{font:inherit;color:inherit;width:100%;padding:10px;margin:4px 0;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+button{background:var(--brand);color:#fff;border:0;font-weight:600;transition:transform .1s}
+button:active{transform:scale(.95)}
+.alt{background:none;color:var(--ink);border:1px solid var(--line)}
+.ic{width:auto;background:none;color:var(--ink);padding:6px}
+small{color:var(--mute)}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.row{display:flex;gap:8px;align-items:center}
+.row>span{flex:1}
+header,nav{position:fixed;left:0;right:0;z-index:2;display:flex;align-items:center;background:color-mix(in srgb,var(--card) 85%,transparent);backdrop-filter:blur(12px)}
+header{position:sticky;top:0;padding:4px 12px;border-bottom:1px solid var(--line);justify-content:space-between}
+.logo{background:var(--g);-webkit-background-clip:text;color:transparent;font-size:1.5rem;font-weight:800}
+nav{bottom:0;justify-content:space-around;border-top:1px solid var(--line);padding:4px 0 calc(4px + env(safe-area-inset-bottom))}
+nav .on{color:var(--brand)}
+.stories{display:flex;gap:10px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line)}
+.story{background:none;color:var(--ink);width:66px;flex:none;padding:0;font-size:.72rem;font-weight:400}
+.ring{display:grid;place-items:center;width:62px;height:62px;border-radius:50%;padding:3px;background:var(--g);margin:auto}
+.seen .ring{background:var(--line)}
+.ring b{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;border:2px solid var(--card);color:#fff}
+.av{width:38px;height:38px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.badge{display:inline-flex;gap:4px;align-items:center;border-radius:99px;padding:1px 9px;color:#fff;font-size:.75rem}
+svg.lucide{width:22px;height:22px;vertical-align:middle}
+.badge svg.lucide{width:13px;height:13px}
+.sheet{position:fixed;inset:auto 0 0;max-width:520px;margin:auto;max-height:80vh;overflow:auto;background:var(--card);border-radius:24px 24px 0 0;box-shadow:0 0 0 100vmax #0008;padding:12px;z-index:3}
+.up{animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(100%)}}
+.sk{height:200px;margin:12px;border-radius:10px;background:var(--line);animation:sk 1s infinite alternate}
+@keyframes sk{to{opacity:.4}}
+#toast{position:fixed;bottom:80px;left:16px;right:16px;background:#262626;color:#fff;padding:12px;border-radius:10px;z-index:4}
+#toast:empty{display:none}
+.liked,.liked svg{color:#ed4956;fill:#ed4956}
+.burst{position:fixed;left:50%;top:45%;font-size:110px;pointer-events:none;z-index:6;animation:burst .8s forwards}
+@keyframes burst{from{transform:translate(-50%,-50%) scale(.2)}50%{transform:translate(-50%,-50%) scale(1.2)}to{transform:translate(-50%,-50%) scale(1);opacity:0}}
+.pie{width:110px;height:110px;border-radius:50%;margin:16px auto;display:grid;place-items:center;background:conic-gradient(#0095f6 var(--p),var(--line) 0)}
+.pie b{display:grid;place-items:center;width:90px;height:90px;border-radius:50%;background:var(--bg);font-size:1.3rem}
+.zoom{display:block;width:100%;max-height:420px;object-fit:contain;border-radius:10px;margin:8px 0;background:var(--line)}
+#zoom{position:fixed;inset:0;background:#000;z-index:5;overflow:auto;display:grid;place-items:center}
+#zoom[hidden]{display:none}
+#zoom img{max-width:100%}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+<main id="app">Loading…</main>
+<div id="toast" role="status"></div>
+<input id="pick" type="file" accept="image/*" hidden>
+<div id="zoom" hidden><img alt="Full photo"></div>
+<script>
+(()=>{const show=m=>{const a=document.getElementById('app');if(a&&a.textContent.startsWith('Loading'))a.textContent='Loading problem: '+m+' (opened from '+location.protocol+'//'+location.host+')'};
+addEventListener('error',e=>show(e.message||'a file failed to load'));
+addEventListener('unhandledrejection',e=>show(String(e.reason?.message||e.reason)));
+setTimeout(()=>show('no response after 10 seconds. Check your internet connection.'),10000)})();
+</script>
+<script type="module">
+// Firebase web config
+const config={apiKey:"AIzaSyBntMRr6gyJB2q8ZHQ1zC1SxgYXrS53NWg",authDomain:"school-pwa-project.firebaseapp.com",projectId:"school-pwa-project",storageBucket:"school-pwa-project.firebasestorage.app",messagingSenderId:"155613277176",appId:"1:155613277176:web:e9a8c25a6631a222d8c40d"};
+
+const app=document.getElementById('app');
+if(config.apiKey.startsWith('PASTE')){app.textContent='Setup needed: open this file in a text editor and paste your Firebase config.';throw 0}
+const V='https://www.gstatic.com/firebasejs/10.14.1/firebase-';
+const {initializeApp}=await import(V+'app.js');
+const A=await import(V+'auth.js'), F=await import(V+'firestore.js');
+const fb=initializeApp(config), auth=A.getAuth(fb), db=F.getFirestore(fb);
+
+const CATS={Science:['flask-conical','#1d7a46'],Maths:['calculator','#2459b3'],English:['book-open','#8a3fa0'],Sindhi:['languages','#a8501a'],Urdu:['pen-line','#a32d55'],Islamiat:['moon-star','#0f6b5c'],Computer:['monitor','#47536b'],Libraries:['library','#7a5a12'],Events:['party-popper','#b23b2e'],SST:['globe','#176f86']};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const opts=a=>a.map(([v,t,s])=>`<option value="${esc(v)}" ${v===s?'selected':''}>${esc(t)}</option>`).join('');
+const badge=c=>CATS[c]?`<span class="badge" style="background:${CATS[c][1]}"><i data-lucide="${CATS[c][0]}"></i>${c}</span>`:'';
+
+let me,tab='home',filter='All',open=null,newName='',data={},subs=[],csub,meSub;
+const staff=()=>me.role==='admin'||me.role==='teacher';
+const ERRORS={'auth/invalid-credential':'Wrong email or password. New here? Create an account.','auth/email-already-in-use':'This email already has an account. Log in instead.','auth/weak-password':'Use at least 6 characters.','auth/network-request-failed':'No internet connection.','auth/too-many-requests':'Too many tries. Wait a few minutes.','permission-denied':'You do not have permission to do that.'};
+const fail=e=>{e={message:ERRORS[e.code]||e.message};if(app.textContent.startsWith('Loading'))app.textContent='Loading problem: '+e.message;else toast(e.message)};
+const stop=()=>{subs.forEach(u=>u());subs=[];csub?.();open=null;data={};rsubs.clear()};
+const watch=(key,q)=>{let first=true;subs.push(F.onSnapshot(q,s=>{data[key]=s.docs.map(d=>({id:d.id,...d.data()}));
+  if(!first&&(key==='hw'||key==='notices'))s.docChanges().forEach(c=>{if(c.type==='added'&&!c.doc.metadata.hasPendingWrites)alertUser(key==='hw'?'New homework':'New notice',c.doc.data().title)});
+  first=false;if(key==='hw')watchReplies();render()},fail))};
+
+A.onAuthStateChanged(auth,user=>{
+  meSub?.();stop();me=null;tab='home';filter='All';pics={};replyTo='';
+  if(!user)return loginView();
+  if(location.hash)history.replaceState(null,'',location.pathname);
+  const ref=F.doc(db,'users',user.uid);
+  meSub=F.onSnapshot(ref,s=>{
+    if(!s.exists()){if(!s.metadata.fromCache)F.setDoc(ref,{name:newName||user.displayName||user.email,email:user.email,role:'pending',classId:''}).catch(fail);return}
+    stop();me={id:user.uid,...s.data()};
+    if(!['admin','teacher','student'].includes(me.role)){
+      app.innerHTML=`<h1>${me.role==='disabled'?'Account deactivated':'Waiting for admin approval'}</h1><p>Please contact your school admin.</p><button data-act="out">Sign out</button>`;return}
+    const adm=me.role==='admin', col=n=>F.collection(db,n);
+    watch('classes',col('classes'));
+    watch('hw',adm?col('homework'):F.query(col('homework'),F.where('classId','==',me.classId)));
+    watch('notices',adm?col('notices'):F.query(col('notices'),F.where('audience','in',['all',me.classId||'all',...(staff()?['teachers']:[])])));
+    if(adm)watch('users',col('users'));
+    if(me.role==='teacher'&&me.classId)watch('users',F.query(col('users'),F.where('classId','==',me.classId)));
+    if(me.role==='student')watch('myatt',F.query(col('attendance'),F.where('uid','==',me.id)));
+  },fail);
+});
+
+function loginView(){
+  const reg=location.hash==='#register';
+  app.innerHTML=`<div class="pad" style="padding-top:48px;text-align:center"><div class="logo">School Portal</div><h2>${reg?'Create your account':'Log in'}</h2><form id="login">
+  ${reg?'<input name="name" placeholder="Full name" dir="auto" required>':''}
+  <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+  <input name="pass" type="password" placeholder="Password${reg?' (at least 6 characters)':''}" autocomplete="${reg?'new':'current'}-password" ${reg?'required minlength="6"':''}>
+  ${reg?'<input name="pass2" type="password" placeholder="Confirm password" autocomplete="new-password" required><button value="up">Register</button>':'<button value="in">Log in</button><button class="alt" value="reset">Forgot password?</button>'}
+  <button class="alt" type="button" data-act="google">Continue with Google</button></form>
+  <div class="card">${reg?'Already have an account? <a href="#login" style="color:var(--brand)">Log in</a>':'New here? <a href="#register" style="color:var(--brand)">Create an account</a>'}</div></div>`;
+}
+addEventListener('hashchange',()=>{if(!auth.currentUser)loginView()});
+
+const className=id=>data.classes?.find(c=>c.id===id)?.name||'';
+const classOpts=sel=>opts((data.classes||[]).map(c=>[c.id,c.name,sel]));
+
+const seen=new Set();
+const toast=m=>{const t=document.getElementById('toast');t.textContent=m;clearTimeout(t.h);t.h=setTimeout(()=>t.textContent='',4000)};
+const ico=n=>`<i data-lucide="${n}"></i>`;
+const av=n=>`<div class="av">${esc([...(n||'S')][0])}</div>`;
+const ago=t=>{if(!t)return'now';const m=(Date.now()-t.toMillis())/60000;return m<1?'now':m<60?~~m+'m':m<1440?~~(m/60)+'h':~~(m/1440)+'d'};
+const recent=a=>(a||[]).slice().sort((x,y)=>(y.at?.seconds||Infinity)-(x.at?.seconds||Infinity));
+const theme=t=>{document.documentElement.dataset.theme=t;try{localStorage.theme=t}catch{}};
+try{theme(localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))}catch{}
+let pics={},picking='',replyTo='';
+const pick=document.getElementById('pick'),zoom=document.getElementById('zoom');
+const pic=u=>u?.startsWith('data:image/')?`<img class="zoom" src="${esc(u)}" alt="Attached photo">`:'';
+const attach=k=>`<button type="button" class="alt" data-act="pick" data-id="${k}">${ico('image-plus')} ${pics[k]?'Change photo':'Add photo'}</button>${pic(pics[k])}${pics[k]?`<button type="button" class="alt" data-act="unpick" data-id="${k}">Remove photo</button>`:''}`;
+// photos are shrunk and saved inside the Firestore record, so no Storage plan is needed
+async function shrink(file){const b=await createImageBitmap(file),c=document.createElement('canvas');let w=1100,u;
+  do{const k=Math.min(1,w/Math.max(b.width,b.height));c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);u=c.toDataURL('image/jpeg',.7);w*=.8}while(u.length>600000);return u}
+pick.onchange=async()=>{if(!pick.files[0])return;try{pics[picking]=await shrink(pick.files[0]);render()}catch{toast('Could not read that photo')}};
+document.addEventListener('click',e=>{if(e.target.matches('.zoom')){zoom.firstChild.src=e.target.src;zoom.hidden=false}else if(e.target.closest('#zoom'))zoom.hidden=true});
+let q='',tapId,tapAt=0;
+const cnt=a=>new Set(a).size;
+const has=(h,k)=>!!h[k]?.includes(me.id);
+const dueTag=h=>{const d=Math.round((new Date(h.due+'T00:00')-new Date().setHours(0,0,0,0))/864e5);return `<small style="color:${d<2?'#dc2743':'var(--mute)'}">${d<0?'Past due':d===0?'Due today':d===1?'Due tomorrow':'Due in '+d+' days'}</small>`};
+const toggle=(id,k)=>{const h=data.hw.find(h=>h.id===id);F.updateDoc(F.doc(db,'homework',id),{[k]:has(h,k)?F.arrayRemove(me.id):F.arrayUnion(me.id)}).catch(fail)};
+const search=()=>app.querySelectorAll('article').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(q.toLowerCase()));
+app.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;search()}});
+app.addEventListener('click',e=>{const a=e.target.closest('article');if(!a||e.target.closest('button,img'))return;
+  if(tapId===a.dataset.id&&Date.now()-tapAt<350){const b=document.createElement('div');b.className='burst';b.textContent='❤️';document.body.append(b);setTimeout(()=>b.remove(),800);
+    if(!has(data.hw.find(h=>h.id===tapId),'likes'))toggle(tapId,'likes')}
+  tapId=a.dataset.id;tapAt=Date.now()});
+const noPhoto=(col,x)=>x.img?`<button type="button" class="alt" data-act="nophoto" data-id="${col}/${x.id}">Remove photo</button>`:'';
+const noticeTools=x=>me.role==='admin'?`${noPhoto('notices',x)}<button type="button" class="alt" data-act="dnotice" data-id="${x.id}" style="color:#dc2743">${ico('trash-2')} Delete notice</button>`:'';
+const rsubs=new Set();
+function alertUser(title,body){toast(title+': '+body);
+  if(document.hidden&&self.Notification?.permission==='granted')navigator.serviceWorker?.ready.then(r=>r.showNotification(title,{body,icon:'icon-192.png'}))}
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+// staff hear about every new comment, students about replies to them (20 newest posts)
+function watchReplies(){for(const h of recent(data.hw).slice(0,20)){if(rsubs.has(h.id))continue;rsubs.add(h.id);let first=true;
+  subs.push(F.onSnapshot(F.query(F.collection(db,'homework',h.id,'comments'),F.orderBy('at','desc'),F.limit(5)),s=>{
+    s.docChanges().forEach(c=>{const d=c.doc.data();if(c.type!=='added'||d.uid===me.id||!(staff()||d.replyTo===me.name))return;
+      (data.replies||=[]).push({id:c.doc.id,at:d.at,name:d.name,title:h.title});
+      if(!first&&d.at&&Date.now()-d.at.toMillis()<6e5)alertUser(d.name+' commented',h.title)});
+    first=false;render()},()=>{}))}}
+const readKey=()=>'read_'+me.id;
+const lastRead=()=>{try{return +localStorage.getItem(readKey())||0}catch{return 0}};
+const unread=()=>[...data.notices||[],...data.hw||[],...data.replies||[]].filter(x=>x.by!==me.name&&x.at?.toMillis()>lastRead()).length;
+const day=new Date().toLocaleDateString('en-CA');
+let attClass='',attDate=day,asub;
+const students=()=>(data.users||[]).filter(u=>u.role==='student'&&u.classId===(me.role==='admin'?attClass:me.classId));
+function loadAtt(){asub?.();data.att=[];const c=me.role==='admin'?attClass:me.classId;if(!c)return;
+  asub=F.onSnapshot(F.query(F.collection(db,'attendance'),F.where('classId','==',c),F.where('date','==',attDate)),s=>{data.att=s.docs.map(d=>d.data());render()},fail);subs.push(asub)}
+app.addEventListener('change',e=>{if(e.target.id==='attc')attClass=e.target.value;else if(e.target.id==='attd')attDate=e.target.value||day;else return;loadAtt();render()});
+const attCard=()=>{if(staff())return '<button data-act="att">Take attendance</button>';
+  const m=(data.myatt||[]).filter(a=>a.date.startsWith(day.slice(0,7))),p=m.length?Math.round(m.filter(a=>a.status!=='Absent').length/m.length*100):0;
+  return `<div class="card" style="text-align:center">Attendance this month<div class="pie" style="--p:${p}%"><b>${m.length?p+'%':'–'}</b></div><small>${m.length} days marked</small></div>`};
+const post=h=>`<article class="card" data-id="${h.id}"><div class="row">${av(h.by)}<span><b dir="auto">${esc(h.by||'Teacher')}</b> <span style="color:var(--brand)">${ico('badge-check')}</span><br><small>${esc(className(h.classId))}, ${ago(h.at)}</small></span>${badge(h.cat)}</div>
+<h3 dir="auto">${esc(h.title)}</h3><p dir="auto">${esc(h.body)}</p>${pic(h.img)}${staff()?noPhoto('homework',h):''}${dueTag(h)}
+<div class="row"><button class="ic ${has(h,'likes')?'liked':''}" data-act="like" data-id="${h.id}" aria-label="Like">${ico('heart')} ${cnt(h.likes)||''}</button><button class="ic" data-act="open" data-id="${h.id}" aria-label="Comments">${ico('message-circle')}</button><button class="ic" data-act="share" data-id="${h.id}" aria-label="Share">${ico('send')}</button>${staff()?`<small>${cnt(h.done)} done</small>`:`<span></span><button class="ic" data-act="done" data-id="${h.id}">${ico(has(h,'done')?'bookmark-check':'bookmark')} ${has(h,'done')?'Done':'Mark done'}</button>`}${staff()?`<span></span><button class="ic" data-act="remove" data-id="${h.id}" aria-label="Delete homework">${ico('trash-2')}</button>`:''}</div></article>`;
+
+const views={
+attendance(){const n=k=>(data.att||[]).filter(a=>a.status===k).length;
+  return `<div class="pad"><h2>Attendance</h2>${me.role==='admin'?`<select id="attc"><option value="">Choose class</option>${classOpts(attClass)}</select>`:''}<input id="attd" type="date" value="${attDate}" max="${day}"><p>Present ${n('Present')}, Late ${n('Late')}, Absent ${n('Absent')}</p>
+  ${students().map(u=>{const now=data.att?.find(a=>a.uid===u.id)?.status;return `<div class="card"><b dir="auto">${esc(u.name)}</b><div class="row">${['Present','Late','Absent'].map(k=>`<button class="${now===k?'':'alt'}" data-act="mark" data-id="${u.id}|${k}">${k}</button>`).join('')}</div></div>`}).join('')||'<p>No students to show.</p>'}</div>`},
+home(){
+  const story=c=>`<button class="story ${seen.has(c)?'seen':''}" data-act="filter" data-id="${c}" aria-pressed="${c===filter}"><span class="ring"><b style="background:${CATS[c]?.[1]||'#262626'}">${ico(CATS[c]?.[0]||'layout-grid')}</b></span>${c===filter?'<b>'+c+'</b>':c}</button>`;
+  const list=recent(data.hw).filter(h=>filter==='All'||h.cat===filter);
+  return `<div class="stories">${['All',...Object.keys(CATS)].map(story).join('')}</div>
+  <div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search homework" dir="auto" value="${esc(q)}"></div>
+  ${recent(data.notices).filter(n=>n.tag==='Urgent').slice(0,3).map(n=>`<div class="card" style="border-color:#dc2743"><b style="color:#dc2743">Urgent</b><h3 dir="auto">${esc(n.title)}</h3><p dir="auto">${esc(n.body)}</p>${pic(n.img)}${noticeTools(n)}</div>`).join('')}
+  ${data.hw?list.map(post).join('')||'<p class="pad">No posts here yet.</p>':'<div class="sk"></div><div class="sk"></div>'}`},
+new(){return `<div class="pad"><h2>New homework</h2><form id="hw">${me.role==='admin'?`<select name="classId" required>${classOpts()}</select>`:''}<select name="cat">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="title" placeholder="Title" dir="auto" required><input name="due" type="date" required aria-label="Due date"><textarea name="body" placeholder="Instructions" dir="auto" rows="5"></textarea>${attach('hw')}<button>Share</button></form></div>`},
+notices(){return `<div class="pad"><h2>Notices</h2>${self.Notification?.permission==='default'?'<button data-act="allow">Turn on phone notifications</button>':''}
+  ${recent(data.replies).slice(0,5).map(r=>`<div class="card" dir="auto"><b>${esc(r.name)}</b> commented on ${esc(r.title)} <small>${ago(r.at)}</small></div>`).join('')}${staff()?`<form id="notice" class="card"><select name="tag">${opts(['Urgent','Exam','Holiday','Events'].map(t=>[t,t]))}</select><select name="audience">${me.role==='admin'?'<option value="all">Whole school</option><option value="teachers">Teachers</option>'+classOpts():opts([[me.classId,'My class']])}</select><input name="title" placeholder="Title" dir="auto" required><textarea name="body" placeholder="Message" dir="auto"></textarea>${attach('notice')}<button>Publish notice</button></form>`:''}
+  ${recent(data.notices).map(x=>`<div class="card"><small>${esc(x.tag)}, ${ago(x.at)}</small><h3 dir="auto">${esc(x.title)}</h3><p dir="auto">${esc(x.body)}</p>${pic(x.img)}${noticeTools(x)}</div>`).join('')||'<p>No notices yet.</p>'}</div>`},
+profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
+  return `<div class="pad"><div class="row">${av(me.name)}<span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
+  ${me.role==='student'?(()=>{const all=data.hw?.length||0,d=(data.hw||[]).filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
+  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
+admin(){return `<div class="pad"><h2>Admin panel</h2><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
+  ${(data.classes||[]).map(c=>`<div class="card row"><span dir="auto">${esc(c.name)}</span><button class="ic" data-act="dclass" data-id="${c.id}" aria-label="Delete class">${ico('trash-2')}</button></div>`).join('')}
+  ${(data.users||[]).filter(u=>u.id!==me.id).map(u=>`<form class="card user" data-id="${u.id}"><b dir="auto">${esc(u.name)}</b><br><small>${esc(u.email)}</small><select name="role">${opts(['pending','student','teacher','admin','disabled'].map(r=>[r,r,u.role]))}</select><select name="classId"><option value="">No class</option>${classOpts(u.classId)}</select><button>Save user</button></form>`).join('')}</div>`}
+};
+
+let shown;
+function sheet(){
+  const h=data.hw?.find(x=>x.id===open);if(!h)return'';
+  const up=shown!==open?'up':'';
+  return `<div class="sheet ${up}"><div class="row"><span><b>Comments</b></span>${staff()?`<button class="ic" data-act="lock" data-id="${h.id}">${h.locked?'Unlock':'Lock'}</button>`:''}<button class="ic" data-act="open" data-id="${h.id}" aria-label="Close">${ico('x')}</button></div>
+  ${(data.comments||[]).slice().sort((a,b)=>(b.id===h.pin)-(a.id===h.pin)).map(c=>`<div class="row" style="align-items:flex-start;margin-left:${c.replyTo?32:0}px">${av(c.name)}<span><b dir="auto">${esc(c.name)}</b> ${c.staff?'<span class="badge" style="background:var(--brand)">Teacher</span>':''} <small>${ago(c.at)}</small>${c.id===h.pin?' <span class="badge" style="background:#a67c00">Pinned by teacher</span>':''}<p dir="auto">${c.replyTo?'<b>@'+esc(c.replyTo)+'</b> ':''}${esc(c.text)}</p>${pic(c.img)}<button class="ic" data-act="reply" data-id="${esc(c.name)}"><small>Reply</small></button>${staff()?`<button class="ic" data-act="pin" data-id="${c.id}"><small>${c.id===h.pin?'Unpin':'Pin'}</small></button>`:''}</span>${staff()||c.uid===me.id?`<button class="ic" data-act="del" data-id="${c.id}" aria-label="Delete">${ico('trash-2')}</button>`:''}</div>`).join('')||'<p>No comments yet.</p>'}
+  ${!h.locked||staff()?`<div class="row">${['❤️','🙌','🔥','✅','❓','👏'].map(e=>`<button class="ic" data-act="emoji" data-id="${e}">${e}</button>`).join('')}</div>${replyTo?`<div class="row"><span><small>Replying to @${esc(replyTo)}</small></span><button class="ic" data-act="reply" data-id="">Cancel</button></div>`:''}${pic(pics.comment)}${pics.comment?'<button class="alt" data-act="unpick" data-id="comment">Remove photo</button>':''}<form id="comment" class="row"><button type="button" class="ic" data-act="pick" data-id="comment" aria-label="Add photo">${ico('camera')}</button><input name="text" placeholder="Add a comment" dir="auto" maxlength="1000"><button style="width:auto">Post</button></form>`:'<small>Comments are locked.</small>'}</div>`;
+}
+
+function render(){
+  if(!me||!views[tab])return;
+  // keep typed text when live data redraws the page
+  const keep=[...app.querySelectorAll('form')].map(f=>[f.id+(f.dataset.id||''),[...f.elements].map(e=>e.value)]);
+  const y=app.querySelector('.sheet')?.scrollTop, x=app.querySelector('.stories')?.scrollLeft;
+  const tabs=[['home','house'],['notices','bell'],...(staff()?[['new','square-plus']]:[]),...(me.role==='admin'?[['admin','shield']]:[]),['profile','user']];
+  app.innerHTML=`<header><span class="logo">School</span><button class="ic" data-act="theme" aria-label="Dark mode">${ico('moon')}</button></header>${views[tab]()}${sheet()}<nav>${tabs.map(([t,i])=>`<button class="ic ${t===tab?'on':''}" data-act="tab" data-id="${t}" aria-label="${t}">${ico(i)}${t==='notices'&&tab!=='notices'&&unread()?`<sup class="badge" style="background:#ed4956">${unread()}</sup>`:''}</button>`).join('')}</nav>`;
+  shown=open;
+  if(tab==='notices')try{localStorage.setItem(readKey(),Date.now())}catch{}
+  for(const f of app.querySelectorAll('form')){const k=keep.find(z=>z[0]===f.id+(f.dataset.id||''));if(k)[...f.elements].forEach((e,i)=>{if(e.tagName!=='BUTTON'&&k[1][i])e.value=k[1][i]})}
+  if(y)app.querySelector('.sheet').scrollTop=y;
+  if(x)app.querySelector('.stories').scrollLeft=x;
+  search();
+  window.lucide?.createIcons();
+}
+
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const {act,id}=b.dataset;
+  if(act==='out')A.signOut(auth);
+  if(act==='google')A.signInWithPopup(auth,new A.GoogleAuthProvider()).catch(fail);
+  if(act==='tab'){tab=id;render()}
+  if(act==='filter'){filter=id;seen.add(id);render()}
+  if(act==='pick'){picking=id;pick.value='';pick.click()}
+  if(act==='reply'){replyTo=id;render()}
+  if(act==='pin')F.updateDoc(F.doc(db,'homework',open),{pin:data.hw.find(h=>h.id===open).pin===id?'':id}).catch(fail);
+  if(act==='remove'&&confirm('Delete this homework?'))F.deleteDoc(F.doc(db,'homework',id)).catch(fail);
+  if(act==='like')toggle(id,'likes');
+  if(act==='done')toggle(id,'done');
+  if(act==='dnotice'&&confirm('Delete this notice?'))F.deleteDoc(F.doc(db,'notices',id)).catch(fail);
+  if(act==='dclass'&&confirm('Delete this class? Move its students to another class first.'))F.deleteDoc(F.doc(db,'classes',id)).catch(fail);
+  if(act==='pw')A.sendPasswordResetEmail(auth,auth.currentUser.email).then(()=>toast('Password link sent to your email')).catch(fail);
+  if(act==='unpick'){pics[id]='';render()}
+  if(act==='nophoto'&&confirm('Remove this photo?'))F.updateDoc(F.doc(db,...id.split('/')),{img:''}).then(()=>toast('Photo removed')).catch(fail);
+  if(act==='allow')Notification.requestPermission().then(render);
+  if(act==='att'){tab='attendance';loadAtt();render()}
+  if(act==='mark'){const [uid,status]=id.split('|'),classId=me.role==='admin'?attClass:me.classId;F.setDoc(F.doc(db,'attendance',uid+'_'+attDate),{uid,classId,date:attDate,status}).catch(fail)}
+  if(act==='theme')theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+  if(act==='emoji'){const i=app.querySelector('#comment input');i.value+=id}
+  if(act==='share'){const h=data.hw.find(h=>h.id===id),text=h.title+' (due '+h.due+') '+location.origin;navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
+  if(act==='open'){pics.comment='';replyTo='';csub?.();data.comments=[];open=open===id?null:id;
+    if(open)csub=F.onSnapshot(F.query(F.collection(db,'homework',id,'comments'),F.orderBy('at')),s=>{data.comments=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail);
+    render()}
+  if(act==='del'&&confirm('Delete this comment?'))F.deleteDoc(F.doc(db,'homework',open,'comments',id)).catch(fail);
+  if(act==='lock')F.updateDoc(F.doc(db,'homework',id),{locked:!data.hw.find(h=>h.id===id).locked}).catch(fail);
+});
+
+app.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=e.target,v=Object.fromEntries(new FormData(f)),at=F.serverTimestamp();
+  const add=(d,...p)=>F.addDoc(F.collection(db,...p),d);
+  try{
+    if(f.id==='login'){const m=e.submitter.value;
+      if(m==='reset'){await A.sendPasswordResetEmail(auth,v.email);toast('Check your email for a reset link.')}
+      else if(m==='up'){if(!v.name.trim())return toast('Enter your full name');if(v.pass!==v.pass2)return toast('Passwords do not match');newName=v.name.trim();await A.createUserWithEmailAndPassword(auth,v.email,v.pass)}
+      else await A.signInWithEmailAndPassword(auth,v.email,v.pass);
+      return}
+    if(f.id==='comment'&&!v.text.trim()&&!pics.comment)return;
+    if(!f.classList.contains('user'))f.reset();
+    if(f.classList.contains('user'))await F.updateDoc(F.doc(db,'users',f.dataset.id),v);
+    if(f.id==='class')await add(v,'classes');
+    if(f.id==='hw')await add({...v,classId:v.classId||me.classId,locked:false,by:me.name,img:pics.hw||'',at},'homework');
+    if(f.id==='hw')pics.hw='';
+    if(f.id==='hw'){tab='home';filter='All';render();toast('Posted')}
+    if(f.id==='notice'){await add({...v,img:pics.notice||'',at},'notices');pics.notice='';render()}
+    if(f.id==='comment')await add({text:v.text,uid:me.id,name:me.name,staff:staff(),img:pics.comment||'',replyTo,at},'homework',open,'comments');
+    if(f.id==='comment'){pics.comment='';replyTo='';render()}
+  }catch(err){fail(err)}
+});
+</script>
+</body>
+</html>
