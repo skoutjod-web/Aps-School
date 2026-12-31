@@ -75,6 +75,7 @@ svg.lucide{width:22px;height:22px;vertical-align:middle}
 <p id="splash-msg" role="status">Getting your classroom ready…</p><button id="retry" hidden onclick="location.reload()">Try again</button></div></main>
 <div id="toast" role="status"></div>
 <input id="pick" type="file" accept="image/*" hidden>
+<input id="apick" type="file" accept="audio/*" hidden>
 <div id="zoom" hidden><img alt="Full photo"></div>
 <script>
 try{document.documentElement.dataset.theme=localStorage.theme||''}catch{}
@@ -202,7 +203,7 @@ const attCard=()=>{if(staff())return '<button data-act="att">Take attendance</bu
   const m=(data.myatt||[]).filter(a=>a.date.startsWith(day.slice(0,7))),p=m.length?Math.round(m.filter(a=>a.status!=='Absent').length/m.length*100):0;
   return `<div class="card" style="text-align:center">Attendance this month<div class="pie" style="--p:${p}%"><b>${m.length?p+'%':'–'}</b></div><small>${m.length} days marked</small></div>`};
 let copyId='';
-const hwOnly=()=>(data.hw||[]).filter(h=>h.kind!=='copy');
+const hwOnly=()=>(data.hw||[]).filter(h=>!h.kind||h.kind==='hw');
 let ttClass='',editId='',uq='';
 app.addEventListener('input',e=>{if(e.target.id==='uq'){uq=e.target.value;search()}});
 app.addEventListener('change',e=>{if(e.target.id==='ttc'){ttClass=e.target.value;pics.timetable='';render()}});
@@ -232,7 +233,7 @@ app.addEventListener('change',e=>{if(e.target.id==='priv')privOn=e.target.checke
 let rec=null,starting=false,voice='',voiceSec=0,playing='';
 const player=new Audio();player.onended=()=>{playing='';render()};
 const dropVoice=()=>{rec?.stop();voice='';player.pause();playing=''};
-const playBtn=(id,sec)=>`<button type="button" class="alt" data-act="play" data-id="${id}">${playing===id?'⏸ Stop':'▶ Voice message'} (${+sec||0}s)</button>`;
+const playBtn=(id,sec)=>`<button type="button" class="alt" data-act="play" data-id="${id}">${playing===id?'⏸ Stop':'▶ Voice message'} ${+sec?' ('+ +sec+'s)':''}</button>`;
 // voice notes are limited to 60 seconds so they fit inside one Firestore record
 async function mic(){if(rec)return rec.stop();if(starting)return;starting=true;
   try{const stream=await navigator.mediaDevices.getUserMedia({audio:true}),r=new MediaRecorder(stream,{audioBitsPerSecond:24000}),parts=[],start=Date.now(),postId=open;
@@ -241,13 +242,27 @@ async function mic(){if(rec)return rec.stop();if(starting)return;starting=true;
     r.onstop=()=>{clearTimeout(limit);stream.getTracks().forEach(t=>t.stop());rec=null;if(open!==postId)return render();
       const fr=new FileReader();fr.onload=()=>{if(fr.result.length>700000)toast('Recording is too large. Try a shorter one.');else{voice=fr.result;voiceSec=Math.round((Date.now()-start)/1000)}render()};fr.readAsDataURL(new Blob(parts,{type:r.mimeType}))};
     r.start();rec=r;render()}
-  catch{toast('Could not use the microphone. Allow it in your browser settings.')}finally{starting=false}}
+  catch(e){micBlocked=true;toast('Microphone not available ('+e.name+'). Attach a recording instead.');render()}finally{starting=false}}
+let micBlocked=false;
+const apick=document.getElementById('apick');
+apick.onchange=()=>{const f=apick.files[0];if(!f)return;
+  if(!f.type.startsWith('audio/'))return toast('Choose an audio file');
+  if(f.size>500000)return toast('That recording is too long. Keep it under about 30 seconds.');
+  const fr=new FileReader();fr.onload=()=>{voice=fr.result;voiceSec=0;render()};fr.readAsDataURL(f)};
+let quizId='',ans={},checked=false;
+// one question per line: Question | right answer | wrong | wrong
+const questions=h=>(h.body||'').split('\n').map(l=>l.split('|').map(x=>x.trim()).filter(Boolean)).filter(p=>p.length>2).map(([q,right,...wrong])=>({q,right,choices:[right,...wrong].sort()}));
 const post=h=>`<article class="card" data-id="${h.id}"><div class="row">${av(h.by)}<span><b dir="auto">${esc(h.by||'Teacher')}</b> <span style="color:var(--brand)">${ico('badge-check')}</span><br><small>${esc(className(h.classId))}, ${ago(h.at)}</small></span>${badge(h.cat)}</div>
 <h3 dir="auto">${esc(h.title)}</h3><p dir="auto">${esc(h.body)}</p>${h.more?.length?`<div class="swipe">${[h.img,...h.more].map(pic).join('')}</div><small>${h.more.length+1} photos, swipe to see all</small>`:pic(h.img)}${staff()?noPhoto('homework',h):''}${dueTag(h)}
 <div class="row"><button class="ic ${has(h,'likes')?'liked':''}" data-act="like" data-id="${h.id}" aria-label="Like">${ico('heart')} ${cnt(h.likes)||''}</button><button class="ic" data-act="open" data-id="${h.id}" aria-label="Comments">${ico('message-circle')}</button><button class="ic" data-act="share" data-id="${h.id}" aria-label="Share">${ico('send')}</button><button class="ic" data-act="save" data-id="${h.id}" aria-label="Save post" style="${savedIds().includes(h.id)?'color:#f09433':''}">${ico('star')}</button>${staff()?`<small>${cnt(h.done)} done</small>`:`<span></span><button class="ic" data-act="done" data-id="${h.id}">${ico(has(h,'done')?'bookmark-check':'bookmark')} ${has(h,'done')?'Done':'Mark done'}</button>`}${staff()?`<span></span><button class="ic" data-act="edit" data-id="${h.id}" aria-label="Edit">${ico('pencil')}</button><button class="ic" data-act="remove" data-id="${h.id}" aria-label="Delete homework">${ico('trash-2')}</button>`:''}</div></article>`;
 
 const views={
-calendar(){const list=(data.hw||[]).filter(h=>h.due>=day).sort((a,b)=>a.due.localeCompare(b.due));let last='';
+quiz(){const all=recent(data.hw).filter(h=>h.kind==='quiz'),h=all.find(x=>x.id===quizId);
+  if(!h)return `<div class="pad"><h2>Practice quizzes</h2>${all.map(x=>`<div class="card row">${badge(x.cat)}<span dir="auto">${esc(x.title)}</span><button class="ic" data-act="quiz" data-id="${x.id}">Start</button></div>`).join('')||'<p>No quizzes yet.</p>'}</div>`;
+  const list=questions(h),score=list.filter((x,i)=>x.choices[ans[i]]===x.right).length;
+  return `<div class="pad"><button class="alt" data-act="quiz" data-id="">Back</button><h2 dir="auto">${esc(h.title)}</h2>${list.map((x,i)=>`<div class="card"><b dir="auto">${i+1}. ${esc(x.q)}</b>${x.choices.map((c,j)=>`<button dir="auto" class="${ans[i]===j?'':'alt'}" data-act="answer" data-id="${i}|${j}">${checked&&c===x.right?'✅ ':''}${esc(c)}</button>`).join('')}</div>`).join('')||'<p>This quiz has no valid questions.</p>'}
+  ${checked?`<h2>Score: ${score} of ${list.length}</h2>`:list.length?'<button data-act="check">Check answers</button>':''}${staff()?`<button class="alt" data-act="remove" data-id="${h.id}">Delete quiz</button>`:''}</div>`},
+calendar(){const list=(data.hw||[]).filter(h=>h.kind!=='quiz'&&h.due>=day).sort((a,b)=>a.due.localeCompare(b.due));let last='';
   return `<div class="pad"><h2>School calendar</h2>${list.map(h=>{const head=h.due===last?'':`<h3>${new Date(h.due+'T00:00').toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}</h3>`;last=h.due;return head+`<div class="card row">${badge(h.cat)}<span dir="auto">${esc(h.title)}</span><small>${h.kind==='copy'?'Copy check':'Homework due'}</small></div>`}).join('')||'<p>Nothing coming up.</p>'}</div>`},
 todo(){const list=hwOnly().filter(h=>!has(h,'done')).sort((a,b)=>a.due.localeCompare(b.due));
   return `<div class="pad"><h2>To-do (${list.length})</h2>${list.map(post).join('')||'<p>All homework is done. 🎉</p>'}</div>`},
@@ -279,14 +294,14 @@ home(){
   <div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search homework" dir="auto" value="${esc(q)}"></div>
   ${recent(data.notices).filter(n=>n.tag==='Urgent').slice(0,3).map(n=>`<div class="card" style="border-color:#dc2743"><b style="color:#dc2743">Urgent</b><h3 dir="auto">${esc(n.title)}</h3><p dir="auto">${esc(n.body)}</p>${pic(n.img)}${noticeTools(n)}</div>`).join('')}
   ${data.hw?list.map(post).join('')||'<p class="pad">No posts here yet.</p>':'<div class="sk"></div><div class="sk"></div>'}`},
-new(){return `<div class="pad"><h2>New homework</h2><form id="hw"><select name="kind"><option value="hw">Homework</option><option value="copy">Fair Work copy (date = checking date)</option></select>${me.role==='admin'?`<select name="classId" required>${classOpts()}</select>`:''}<select name="cat">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="title" placeholder="Title" dir="auto" required><input name="chapter" placeholder="Chapter or unit (for Fair Work)" dir="auto"><input name="due" type="date" required aria-label="Due date"><textarea name="body" placeholder="Instructions" dir="auto" rows="5"></textarea>${attach('hw')}<button>Share</button></form></div>`},
+new(){return `<div class="pad"><h2>New homework</h2><form id="hw"><select name="kind"><option value="hw">Homework</option><option value="copy">Fair Work copy (date = checking date)</option><option value="quiz">Practice quiz</option></select>${me.role==='admin'?`<select name="classId" required>${classOpts()}</select>`:''}<select name="cat">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="title" placeholder="Title" dir="auto" required><input name="chapter" placeholder="Chapter or unit (for Fair Work)" dir="auto"><input name="due" type="date" required aria-label="Due date"><textarea name="body" placeholder="Instructions. For a quiz, one question per line: Question | right answer | wrong | wrong" dir="auto" rows="5"></textarea>${attach('hw')}<button>Share</button></form></div>`},
 notices(){return `<div class="pad"><h2>Notices</h2>${self.Notification?.permission==='default'?'<button data-act="allow">Turn on phone notifications</button>':''}
   ${recent(data.replies).slice(0,5).map(r=>`<div class="card" dir="auto"><b>${esc(r.name)}</b> commented on ${esc(r.title)} <small>${ago(r.at)}</small></div>`).join('')}${staff()?`<form id="notice" class="card"><select name="tag">${opts(['Urgent','Exam','Holiday','Events'].map(t=>[t,t]))}</select><select name="audience">${me.role==='admin'?'<option value="all">Whole school</option><option value="teachers">Teachers</option>'+classOpts():opts([[me.classId,'My class']])}</select><input name="title" placeholder="Title" dir="auto" required><textarea name="body" placeholder="Message" dir="auto"></textarea>${attach('notice')}<button>Publish notice</button></form>`:''}
   ${recent(data.notices).map(x=>`<div class="card"><small>${esc(x.tag)}, ${ago(x.at)}</small><h3 dir="auto">${esc(x.title)}</h3><p dir="auto">${esc(x.body)}</p>${pic(x.img)}${noticeTools(x)}</div>`).join('')||'<p>No notices yet.</p>'}</div>`},
 profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
   return `<div class="pad"><div class="row">${av(me.name)}<span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
   ${me.role==='student'?(()=>{const all=hwOnly().length,d=hwOnly().filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
-  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<button class="alt" data-act="size">Change text size</button><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
+  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="quiz">Practice quizzes</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<button class="alt" data-act="size">Change text size</button><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
 admin(){return `<div class="pad"><h2>Admin panel</h2><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
   ${(data.classes||[]).map(c=>`<div class="card row"><span dir="auto">${esc(c.name)}</span><button class="ic" data-act="dclass" data-id="${c.id}" aria-label="Delete class">${ico('trash-2')}</button></div>`).join('')}
   <input id="uq" type="search" placeholder="Search by name or email" value="${esc(uq)}">
@@ -299,7 +314,7 @@ function sheet(){
   const up=shown!==open?'up':'';
   return `<div class="sheet ${up}"><div style="width:40px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 8px"></div><div class="row"><span><b>Comments</b></span>${staff()?`<button class="ic" data-act="lock" data-id="${h.id}">${h.locked?'Unlock':'Lock'}</button>`:''}<button class="ic" data-act="open" data-id="${h.id}" aria-label="Close">${ico('x')}</button></div>
   ${[...data.comments||[],...data.priv||[]].sort((a,b)=>(b.id===h.pin)-(a.id===h.pin)||(a.at?.seconds||9e12)-(b.at?.seconds||9e12)).map(c=>`<div class="row" style="align-items:flex-start;margin-left:${c.replyTo?32:0}px">${av(c.name)}<span><b dir="auto">${esc(c.name)}</b> ${c.staff?'<span class="badge" style="background:var(--brand)">Teacher</span>':''} <small>${ago(c.at)}${c.owner?' 🔒 Private':''}</small>${c.id===h.pin?' <span class="badge" style="background:#a67c00">Pinned by teacher</span>':''}<p dir="auto">${c.replyTo?'<b>@'+esc(c.replyTo)+'</b> ':''}${esc(c.text)}</p>${pic(c.img)}${c.audio?.startsWith('data:audio/')?playBtn(c.id,c.sec):''}<button class="ic" data-act="reply" data-id="${esc(c.name)}" data-owner="${esc(c.owner||'')}"><small>Reply</small></button>${staff()&&!c.owner?`<button class="ic" data-act="pin" data-id="${c.id}"><small>${c.id===h.pin?'Unpin':'Pin'}</small></button>`:''}</span>${staff()||c.uid===me.id?`<button class="ic" data-act="del" data-id="${c.id}" aria-label="Delete">${ico('trash-2')}</button>`:''}</div>`).join('')||'<p>No comments yet.</p>'}
-  ${!h.locked||staff()?`<div class="row">${['❤️','🙌','🔥','✅','❓','👏'].map(e=>`<button class="ic" data-act="emoji" data-id="${e}">${e}</button>`).join('')}</div>${replyTo?`<div class="row"><span><small>Replying to @${esc(replyTo)}</small></span><button class="ic" data-act="reply" data-id="">Cancel</button></div>`:''}${pic(pics.comment)}${pics.comment?'<button class="alt" data-act="unpick" data-id="comment">Remove photo</button>':''}${staff()?'':`<label><input id="priv" type="checkbox" style="width:auto" ${privOn?'checked':''}> Ask privately (only teachers see it)</label>`}${rec?'<small style="color:#dc2743">Recording… tap ■ to stop (60 seconds max)</small>':''}${voice?`<div class="row">${playBtn('preview',voiceSec)}<button class="alt" data-act="dropvoice">Delete recording</button></div>`:''}<form id="comment" class="row"><button type="button" class="ic" data-act="pick" data-id="comment" aria-label="Add photo">${ico('camera')}</button><button type="button" class="ic" data-act="mic" aria-label="Record voice" style="${rec?'color:#dc2743':''}">${ico(rec?'square':'mic')}</button><input name="text" placeholder="Add a comment" dir="auto" maxlength="1000"><button style="width:auto">Post</button></form>`:'<small>Comments are locked.</small>'}</div>`;
+  ${!h.locked||staff()?`<div class="row">${['❤️','🙌','🔥','✅','❓','👏'].map(e=>`<button class="ic" data-act="emoji" data-id="${e}">${e}</button>`).join('')}</div>${replyTo?`<div class="row"><span><small>Replying to @${esc(replyTo)}</small></span><button class="ic" data-act="reply" data-id="">Cancel</button></div>`:''}${pic(pics.comment)}${pics.comment?'<button class="alt" data-act="unpick" data-id="comment">Remove photo</button>':''}${staff()?'':`<label><input id="priv" type="checkbox" style="width:auto" ${privOn?'checked':''}> Ask privately (only teachers see it)</label>`}${rec?'<small style="color:#dc2743">Recording… tap ■ to stop (60 seconds max)</small>':''}${voice?`<div class="row">${playBtn('preview',voiceSec)}<button class="alt" data-act="dropvoice">Delete recording</button></div>`:''}${micBlocked?'<button class="alt" data-act="apick">Attach a voice recording</button>':''}<form id="comment" class="row"><button type="button" class="ic" data-act="pick" data-id="comment" aria-label="Add photo">${ico('camera')}</button><button type="button" class="ic" data-act="mic" aria-label="Record voice" style="${rec?'color:#dc2743':''}">${ico(rec?'square':'mic')}</button><input name="text" placeholder="Add a comment" dir="auto" maxlength="1000"><button style="width:auto">Post</button></form>`:'<small>Comments are locked.</small>'}</div>`;
 }
 
 function render(){
@@ -355,6 +370,10 @@ app.addEventListener('click',e=>{
   if(act==='mic')mic();
   if(act==='dropvoice'){dropVoice();render()}
   if(act==='play'){if(playing===id){player.pause();playing=''}else{const src=id==='preview'?voice:[...data.comments||[],...data.priv||[]].find(x=>x.id===id)?.audio;if(src?.startsWith('data:audio/')){player.src=src;player.play().catch(fail);playing=id}}render()}
+  if(act==='apick'){apick.value='';apick.click()}
+  if(act==='quiz'){quizId=id;ans={};checked=false;render();scrollTo(0,0)}
+  if(act==='answer'&&!checked){const [i,j]=id.split('|');ans[i]=+j;render()}
+  if(act==='check'){checked=true;render()}
   if(act==='theme')theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
   if(act==='emoji'){const i=app.querySelector('#comment input');i.value+=id}
   if(act==='share'){const h=data.hw.find(h=>h.id===id),text=h.title+' (due '+h.due+') '+location.origin;navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
@@ -388,7 +407,7 @@ app.addEventListener('submit',async e=>{
     if(f.id==='class')await add(v,'classes');
     if(f.id==='hw')await add({...v,classId:v.classId||me.classId,locked:false,by:me.name,img:pics.hw||'',more:pics.hw?pics.more||[]:[],at},'homework');
     if(f.id==='hw')pics.hw='';
-    if(f.id==='hw'){tab=v.kind==='copy'?'copies':'home';filter='All';render();toast('Posted')}
+    if(f.id==='hw'){tab=v.kind==='copy'?'copies':v.kind==='quiz'?'quiz':'home';filter='All';render();toast('Posted')}
     if(f.id==='notice'){await add({...v,img:pics.notice||'',at},'notices');pics.notice='';render()}
     if(f.id==='comment')await add({text:v.text,uid:me.id,name:me.name,staff:staff(),img:pics.comment||'',audio:voice,sec:voiceSec,replyTo,at,...(owner?{owner}:{})},'homework',open,owner?'private':'comments');
     if(f.id==='comment'){pics.comment='';replyTo='';replyOwner='';dropVoice();render()}
