@@ -110,6 +110,7 @@ A.onAuthStateChanged(auth,user=>{
     watch('notices',adm?col('notices'):F.query(col('notices'),F.where('audience','in',['all',me.classId||'all',...(staff()?['teachers']:[])])));
     if(adm)watch('users',col('users'));
     if(me.role==='teacher'&&me.classId)watch('users',F.query(col('users'),F.where('classId','==',me.classId)));
+    watch('results',adm?col('results'):F.query(col('results'),me.role==='teacher'?F.where('classId','==',me.classId):F.where('uid','==',me.id)));
     if(me.role==='student')watch('myatt',F.query(col('attendance'),F.where('uid','==',me.id)));
   },fail);
 });
@@ -151,7 +152,7 @@ const cnt=a=>new Set(a).size;
 const has=(h,k)=>!!h[k]?.includes(me.id);
 const dueTag=h=>{const d=Math.round((new Date(h.due+'T00:00')-new Date().setHours(0,0,0,0))/864e5);return `<small style="color:${d<2?'#dc2743':'var(--mute)'}">${d<0?'Past due':d===0?'Due today':d===1?'Due tomorrow':'Due in '+d+' days'}</small>`};
 const toggle=(id,k)=>{const h=data.hw.find(h=>h.id===id);F.updateDoc(F.doc(db,'homework',id),{[k]:has(h,k)?F.arrayRemove(me.id):F.arrayUnion(me.id)}).catch(fail)};
-const search=()=>app.querySelectorAll('article').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(q.toLowerCase()));
+const search=()=>app.querySelectorAll('article').forEach(a=>a.hidden=tab==='home'&&!a.textContent.toLowerCase().includes(q.toLowerCase()));
 app.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;search()}});
 app.addEventListener('click',e=>{const a=e.target.closest('article');if(!a||e.target.closest('button,img'))return;
   if(tapId===a.dataset.id&&Date.now()-tapAt<350){const b=document.createElement('div');b.className='burst';b.textContent='❤️';document.body.append(b);setTimeout(()=>b.remove(),800);
@@ -182,29 +183,38 @@ app.addEventListener('change',e=>{if(e.target.id==='attc')attClass=e.target.valu
 const attCard=()=>{if(staff())return '<button data-act="att">Take attendance</button>';
   const m=(data.myatt||[]).filter(a=>a.date.startsWith(day.slice(0,7))),p=m.length?Math.round(m.filter(a=>a.status!=='Absent').length/m.length*100):0;
   return `<div class="card" style="text-align:center">Attendance this month<div class="pie" style="--p:${p}%"><b>${m.length?p+'%':'–'}</b></div><small>${m.length} days marked</small></div>`};
+let copyId='';
+const hwOnly=()=>(data.hw||[]).filter(h=>h.kind!=='copy');
 const post=h=>`<article class="card" data-id="${h.id}"><div class="row">${av(h.by)}<span><b dir="auto">${esc(h.by||'Teacher')}</b> <span style="color:var(--brand)">${ico('badge-check')}</span><br><small>${esc(className(h.classId))}, ${ago(h.at)}</small></span>${badge(h.cat)}</div>
 <h3 dir="auto">${esc(h.title)}</h3><p dir="auto">${esc(h.body)}</p>${pic(h.img)}${staff()?noPhoto('homework',h):''}${dueTag(h)}
 <div class="row"><button class="ic ${has(h,'likes')?'liked':''}" data-act="like" data-id="${h.id}" aria-label="Like">${ico('heart')} ${cnt(h.likes)||''}</button><button class="ic" data-act="open" data-id="${h.id}" aria-label="Comments">${ico('message-circle')}</button><button class="ic" data-act="share" data-id="${h.id}" aria-label="Share">${ico('send')}</button>${staff()?`<small>${cnt(h.done)} done</small>`:`<span></span><button class="ic" data-act="done" data-id="${h.id}">${ico(has(h,'done')?'bookmark-check':'bookmark')} ${has(h,'done')?'Done':'Mark done'}</button>`}${staff()?`<span></span><button class="ic" data-act="remove" data-id="${h.id}" aria-label="Delete homework">${ico('trash-2')}</button>`:''}</div></article>`;
 
 const views={
+copies(){const all=recent(data.hw).filter(h=>h.kind==='copy'),cur=all.find(h=>h.id===copyId);
+  if(cur)return `<div class="pad"><button class="alt" data-act="copy" data-id="">Back to all copies</button>${post(cur)}</div>`;
+  const next=all.filter(h=>h.due>=day).sort((a,b)=>a.due.localeCompare(b.due))[0];
+  return `<div class="pad"><h2>Fair Work copies</h2>${next?`<div class="card" style="border-color:#f09433"><b>Next copy check: ${esc(next.due)}</b><br><span dir="auto">${esc(next.cat)}: ${esc(next.title)}</span></div>`:''}
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px">${all.map(h=>`<button data-act="copy" data-id="${h.id}" style="aspect-ratio:1;padding:4px;margin:0;border-radius:4px;overflow:hidden;background:${CATS[h.cat]?.[1]}${h.img?.startsWith('data:image/')?` url(${esc(h.img)}) center/cover`:''}"><span dir="auto" style="background:#000a;padding:0 4px;font-size:.75rem">${has(h,'done')?'✅ ':''}${esc(h.title)}</span></button>`).join('')}</div>${all.length?'':'<p>No copies uploaded yet.</p>'}</div>`},
+results(){return `<div class="pad"><h2>Exam results</h2>${staff()?`<form id="result" class="card"><select name="uid" required><option value="">Choose student</option>${opts((data.users||[]).filter(u=>u.role==='student').map(u=>[u.id,u.name]))}</select><input name="exam" placeholder="Exam, e.g. Mid Term" dir="auto" required><select name="subject">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="marks" type="number" min="0" step="any" placeholder="Marks obtained" required><input name="total" type="number" min="1" step="any" placeholder="Total marks" required><button>Save result</button></form>`:''}
+  ${recent(data.results).map(r=>`<div class="card row"><span><b dir="auto">${esc(staff()?data.users?.find(u=>u.id===r.uid)?.name||'Student':r.subject)}</b><br><small dir="auto">${esc(r.exam)}${staff()?', '+esc(r.subject):''}</small></span><b>${esc(r.marks)}/${esc(r.total)}<br><small>${Math.round(r.marks/r.total*100)}%</small></b>${staff()?`<button class="ic" data-act="dresult" data-id="${r.id}" aria-label="Delete result">${ico('trash-2')}</button>`:''}</div>`).join('')||'<p>No results yet.</p>'}</div>`},
 attendance(){const n=k=>(data.att||[]).filter(a=>a.status===k).length;
   return `<div class="pad"><h2>Attendance</h2>${me.role==='admin'?`<select id="attc"><option value="">Choose class</option>${classOpts(attClass)}</select>`:''}<input id="attd" type="date" value="${attDate}" max="${day}"><p>Present ${n('Present')}, Late ${n('Late')}, Absent ${n('Absent')}</p>
   ${students().map(u=>{const now=data.att?.find(a=>a.uid===u.id)?.status;return `<div class="card"><b dir="auto">${esc(u.name)}</b><div class="row">${['Present','Late','Absent'].map(k=>`<button class="${now===k?'':'alt'}" data-act="mark" data-id="${u.id}|${k}">${k}</button>`).join('')}</div></div>`}).join('')||'<p>No students to show.</p>'}</div>`},
 home(){
   const story=c=>`<button class="story ${seen.has(c)?'seen':''}" data-act="filter" data-id="${c}" aria-pressed="${c===filter}"><span class="ring"><b style="background:${CATS[c]?.[1]||'#262626'}">${ico(CATS[c]?.[0]||'layout-grid')}</b></span>${c===filter?'<b>'+c+'</b>':c}</button>`;
-  const list=recent(data.hw).filter(h=>filter==='All'||h.cat===filter);
+  const list=recent(hwOnly()).filter(h=>filter==='All'||h.cat===filter);
   return `<div class="stories">${['All',...Object.keys(CATS)].map(story).join('')}</div>
   <div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search homework" dir="auto" value="${esc(q)}"></div>
   ${recent(data.notices).filter(n=>n.tag==='Urgent').slice(0,3).map(n=>`<div class="card" style="border-color:#dc2743"><b style="color:#dc2743">Urgent</b><h3 dir="auto">${esc(n.title)}</h3><p dir="auto">${esc(n.body)}</p>${pic(n.img)}${noticeTools(n)}</div>`).join('')}
   ${data.hw?list.map(post).join('')||'<p class="pad">No posts here yet.</p>':'<div class="sk"></div><div class="sk"></div>'}`},
-new(){return `<div class="pad"><h2>New homework</h2><form id="hw">${me.role==='admin'?`<select name="classId" required>${classOpts()}</select>`:''}<select name="cat">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="title" placeholder="Title" dir="auto" required><input name="due" type="date" required aria-label="Due date"><textarea name="body" placeholder="Instructions" dir="auto" rows="5"></textarea>${attach('hw')}<button>Share</button></form></div>`},
+new(){return `<div class="pad"><h2>New homework</h2><form id="hw"><select name="kind"><option value="hw">Homework</option><option value="copy">Fair Work copy (date = checking date)</option></select>${me.role==='admin'?`<select name="classId" required>${classOpts()}</select>`:''}<select name="cat">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="title" placeholder="Title" dir="auto" required><input name="due" type="date" required aria-label="Due date"><textarea name="body" placeholder="Instructions" dir="auto" rows="5"></textarea>${attach('hw')}<button>Share</button></form></div>`},
 notices(){return `<div class="pad"><h2>Notices</h2>${self.Notification?.permission==='default'?'<button data-act="allow">Turn on phone notifications</button>':''}
   ${recent(data.replies).slice(0,5).map(r=>`<div class="card" dir="auto"><b>${esc(r.name)}</b> commented on ${esc(r.title)} <small>${ago(r.at)}</small></div>`).join('')}${staff()?`<form id="notice" class="card"><select name="tag">${opts(['Urgent','Exam','Holiday','Events'].map(t=>[t,t]))}</select><select name="audience">${me.role==='admin'?'<option value="all">Whole school</option><option value="teachers">Teachers</option>'+classOpts():opts([[me.classId,'My class']])}</select><input name="title" placeholder="Title" dir="auto" required><textarea name="body" placeholder="Message" dir="auto"></textarea>${attach('notice')}<button>Publish notice</button></form>`:''}
   ${recent(data.notices).map(x=>`<div class="card"><small>${esc(x.tag)}, ${ago(x.at)}</small><h3 dir="auto">${esc(x.title)}</h3><p dir="auto">${esc(x.body)}</p>${pic(x.img)}${noticeTools(x)}</div>`).join('')||'<p>No notices yet.</p>'}</div>`},
 profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
   return `<div class="pad"><div class="row">${av(me.name)}<span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
-  ${me.role==='student'?(()=>{const all=data.hw?.length||0,d=(data.hw||[]).filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
-  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
+  ${me.role==='student'?(()=>{const all=hwOnly().length,d=hwOnly().filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
+  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
 admin(){return `<div class="pad"><h2>Admin panel</h2><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
   ${(data.classes||[]).map(c=>`<div class="card row"><span dir="auto">${esc(c.name)}</span><button class="ic" data-act="dclass" data-id="${c.id}" aria-label="Delete class">${ico('trash-2')}</button></div>`).join('')}
   ${(data.users||[]).filter(u=>u.id!==me.id).map(u=>`<form class="card user" data-id="${u.id}"><b dir="auto">${esc(u.name)}</b><br><small>${esc(u.email)}</small><select name="role">${opts(['pending','student','teacher','admin','disabled'].map(r=>[r,r,u.role]))}</select><select name="classId"><option value="">No class</option>${classOpts(u.classId)}</select><button>Save user</button></form>`).join('')}</div>`}
@@ -221,16 +231,18 @@ function sheet(){
 
 function render(){
   if(!me||!views[tab])return;
+  const el=document.activeElement,focus=app.contains(el)&&(el.id==='q'?{}:el.form&&{f:el.form.id+(el.form.dataset.id||''),n:el.name});
   // keep typed text when live data redraws the page
   const keep=[...app.querySelectorAll('form')].map(f=>[f.id+(f.dataset.id||''),[...f.elements].map(e=>e.value)]);
   const y=app.querySelector('.sheet')?.scrollTop, x=app.querySelector('.stories')?.scrollLeft;
-  const tabs=[['home','house'],['notices','bell'],...(staff()?[['new','square-plus']]:[]),...(me.role==='admin'?[['admin','shield']]:[]),['profile','user']];
+  const tabs=[['home','house'],['copies','grid-3x3'],['notices','bell'],...(staff()?[['new','square-plus']]:[]),['profile','user']];
   app.innerHTML=`<header><span class="logo">School</span><button class="ic" data-act="theme" aria-label="Dark mode">${ico('moon')}</button></header>${views[tab]()}${sheet()}<nav>${tabs.map(([t,i])=>`<button class="ic ${t===tab?'on':''}" data-act="tab" data-id="${t}" aria-label="${t}">${ico(i)}${t==='notices'&&tab!=='notices'&&unread()?`<sup class="badge" style="background:#ed4956">${unread()}</sup>`:''}</button>`).join('')}</nav>`;
   shown=open;
   if(tab==='notices')try{localStorage.setItem(readKey(),Date.now())}catch{}
   for(const f of app.querySelectorAll('form')){const k=keep.find(z=>z[0]===f.id+(f.dataset.id||''));if(k)[...f.elements].forEach((e,i)=>{if(e.tagName!=='BUTTON'&&k[1][i])e.value=k[1][i]})}
   if(y)app.querySelector('.sheet').scrollTop=y;
   if(x)app.querySelector('.stories').scrollLeft=x;
+  if(focus){const t=focus.f?[...app.querySelectorAll('form')].find(f=>f.id+(f.dataset.id||'')===focus.f)?.elements.namedItem(focus.n):app.querySelector('#q');t?.focus({preventScroll:true})}
   search();
   window.lucide?.createIcons();
 }
@@ -256,6 +268,8 @@ app.addEventListener('click',e=>{
   if(act==='allow')Notification.requestPermission().then(render);
   if(act==='att'){tab='attendance';loadAtt();render()}
   if(act==='mark'){const [uid,status]=id.split('|'),classId=me.role==='admin'?attClass:me.classId;F.setDoc(F.doc(db,'attendance',uid+'_'+attDate),{uid,classId,date:attDate,status}).catch(fail)}
+  if(act==='copy'){copyId=id;render()}
+  if(act==='dresult'&&confirm('Delete this result?'))F.deleteDoc(F.doc(db,'results',id)).catch(fail);
   if(act==='theme')theme(document.documentElement.dataset.theme==='dark'?'light':'dark');
   if(act==='emoji'){const i=app.querySelector('#comment input');i.value+=id}
   if(act==='share'){const h=data.hw.find(h=>h.id===id),text=h.title+' (due '+h.due+') '+location.origin;navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
@@ -279,10 +293,11 @@ app.addEventListener('submit',async e=>{
     if(f.id==='comment'&&!v.text.trim()&&!pics.comment)return;
     if(!f.classList.contains('user'))f.reset();
     if(f.classList.contains('user'))await F.updateDoc(F.doc(db,'users',f.dataset.id),v);
+    if(f.id==='result'){await add({...v,classId:data.users.find(u=>u.id===v.uid).classId,at},'results');toast('Result saved')}
     if(f.id==='class')await add(v,'classes');
     if(f.id==='hw')await add({...v,classId:v.classId||me.classId,locked:false,by:me.name,img:pics.hw||'',at},'homework');
     if(f.id==='hw')pics.hw='';
-    if(f.id==='hw'){tab='home';filter='All';render();toast('Posted')}
+    if(f.id==='hw'){tab=v.kind==='copy'?'copies':'home';filter='All';render();toast('Posted')}
     if(f.id==='notice'){await add({...v,img:pics.notice||'',at},'notices');pics.notice='';render()}
     if(f.id==='comment')await add({text:v.text,uid:me.id,name:me.name,staff:staff(),img:pics.comment||'',replyTo,at},'homework',open,'comments');
     if(f.id==='comment'){pics.comment='';replyTo='';render()}
