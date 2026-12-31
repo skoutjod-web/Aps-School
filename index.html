@@ -112,6 +112,21 @@ h3{color:var(--brand)}
 :root[data-theme=dark] :is(.logo,h2){background-image:linear-gradient(45deg,#a78bfa,#60a5fa,#22d3ee)}
 .mark,.orb{object-fit:cover}
 @media print{#print h2,#print h3{background:none!important;color:#000!important}}
+.story .ring{background:var(--line)}
+.story.new .ring{background:linear-gradient(45deg,#f58529,#ff3040 45%,#dd2a7b,#c13584)}
+.story .ring{position:relative}
+.stories .story{width:74px;padding-top:4px}
+.sbadge{position:absolute;top:-4px;right:-6px;width:28px;height:28px;border-radius:50%;background:#f1f1f1;color:#222;border:2px solid var(--card);display:grid;place-items:center}
+.ring .sbadge svg.lucide{width:14px;height:14px;filter:none}
+.sbadge sup{position:absolute;top:-6px;right:-7px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#ff3b3b;color:#fff;font-size:.62rem;font-weight:700;line-height:18px}
+#sv{position:fixed;inset:0;z-index:8;max-width:520px;margin:auto;background:linear-gradient(160deg,#2a0a12,#000 60%);color:#fff;display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) 12px 12px;user-select:none}
+#sv[hidden]{display:none}
+.sbars{display:flex;gap:3px;margin-bottom:8px}.sbars i{flex:1;height:3px;border-radius:3px;background:#fff4;overflow:hidden}
+.sbars b{display:block;height:100%;width:0;background:#fff}.sbars .done b{width:100%}.sbars .run b{animation:story 6s linear forwards}
+#sv.hold .run b{animation-play-state:paused}@keyframes story{to{width:100%}}
+.sbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;text-align:center}
+.sbody img{max-width:100%;max-height:65%;object-fit:contain;border-radius:12px}
+#sv h3{color:#fff;font-size:1.4rem}#sv small{color:#ddd}#sv button{width:auto;background:#fff2;color:#fff}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 </head>
@@ -388,6 +403,30 @@ picker.onclick=e=>{const b=e.target.closest('[data-i]');if(!b&&e.target!==picker
   const x=pk.id?document.getElementById(pk.id):findForm()?.elements.namedItem(pk.n);if(x){x.selectedIndex=+b.dataset.i;x.dispatchEvent(new Event('change',{bubbles:true}))}};
 app.addEventListener('input',e=>{if(e.target.id==='sizer')setSize(+e.target.value)});
 
+// stories: homework and Fair Work posted in the last 24 hours
+const seenPosts=()=>{try{return JSON.parse(localStorage.getItem('st_'+me.id))||[]}catch{return[]}};
+const markSeen=id=>{const a=seenPosts();if(!a.includes(id))try{localStorage.setItem('st_'+me.id,JSON.stringify([...a,id].slice(-300)))}catch{}};
+const storiesOf=c=>(data.hw||[]).filter(h=>h.kind!=='quiz'&&(c==='All'||h.cat===c)&&Date.now()-(h.at?h.at.toMillis():Date.now())<864e5).sort((a,b)=>(a.at?.seconds||9e12)-(b.at?.seconds||9e12));
+const isFresh=c=>{const a=seenPosts();return storiesOf(c).some(h=>!a.includes(h.id))};
+const sv=document.createElement('div');sv.id='sv';sv.hidden=true;document.body.append(sv);
+let st,down=0;
+function openStory(cat){const slides=storiesOf(cat).flatMap(h=>(h.img?[h.img,...h.more||[]]:['']).map(img=>({h,img}))),seenIds=seenPosts();
+  if(!slides.length)return;st={cat,slides,i:Math.max(0,slides.findIndex(x=>!seenIds.includes(x.h.id)))};sv.hidden=false;showStory()}
+function showStory(){const {slides,i}=st,{h,img}=slides[i];markSeen(h.id);
+  sv.innerHTML=`<div class="sbars">${slides.map((_,j)=>`<i class="${j<i?'done':j===i?'run':''}"><b></b></i>`).join('')}</div><div class="row">${av(h.by)}<span><b dir="auto">${esc(h.by||'Teacher')}</b><br><small>${esc(h.cat)} ${h.kind==='copy'?'Fair Work':'Homework'}, ${ago(h.at)}</small></span><button data-s="close" aria-label="Close">✕</button></div>
+  <div class="sbody">${img?.startsWith('data:image/')?`<img src="${esc(img)}" alt="Attached photo">`:''}<h3 dir="auto">${esc(h.title)}</h3><p dir="auto">${esc(h.body)}</p><small>${h.kind==='copy'?'Checking date':'Due'}: ${esc(h.due)}</small></div><button data-s="post">Open post</button>`}
+function closeStory(){sv.hidden=true;sv.innerHTML='';render()}
+function nextStory(){if(++st.i<st.slides.length)return showStory();
+  const cats=Object.keys(CATS),n=st.cat!=='All'&&cats.slice(cats.indexOf(st.cat)+1).find(isFresh);n?openStory(n):closeStory()}
+function prevStory(){st.i=Math.max(0,st.i-1);showStory()}
+sv.addEventListener('animationend',nextStory);
+sv.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;down=Date.now();sv.classList.add('hold')});
+sv.addEventListener('pointerup',e=>{sv.classList.remove('hold');const quick=down&&Date.now()-down<250;down=0;if(quick)e.clientX<innerWidth/3?prevStory():nextStory()});
+sv.addEventListener('pointercancel',()=>{down=0;sv.classList.remove('hold')});
+sv.addEventListener('click',e=>{const a=e.target.closest('[data-s]')?.dataset.s;if(!a)return;
+  if(a==='post'){const h=st.slides[st.i].h;if(h.kind==='copy'){tab='copies';copyId=h.id}else{tab='home';filter=h.cat}}
+  closeStory();if(a==='post')scrollTo(0,0)});
+
 const views={
 messages(){if(data.msgsErr)return notSetUp;const par=me.role==='parent',all=data.msgs||[];
   const kids=(data.users||[]).filter(u=>u.role==='student'),id=par?me.childId:msgId;
@@ -459,9 +498,12 @@ attendance(){const n=k=>(data.att||[]).filter(a=>a.status===k).length;
   return `<div class="pad"><h2>Attendance</h2><button class="alt" data-act="monthly">Monthly report</button>${me.role==='admin'?`<select id="attc"><option value="">Choose class</option>${classOpts(attClass)}</select>`:''}<input id="attd" type="date" value="${attDate}" max="${day}"><p>Present ${n('Present')}, Late ${n('Late')}, Absent ${n('Absent')}</p>${students().length?'<button data-act="allpresent">Mark the rest present</button>':''}${n('Absent')?'<button class="alt" data-act="absent">Share absent list</button>':''}
   ${students().map(u=>{const now=data.att?.find(a=>a.uid===u.id)?.status;return `<div class="card"><b dir="auto">${esc(u.name)}</b>${onLeave(u.id,attDate)?' <small>(approved leave)</small>':''}<div class="row">${['Present','Late','Absent'].map(k=>`<button class="${now===k?'':'alt'}" data-act="mark" data-id="${u.id}|${k}">${k}</button>`).join('')}</div></div>`}).join('')||'<p>No students to show.</p>'}</div>`},
 home(){
-  const story=c=>`<button class="story ${seen.has(c)?'seen':''}" data-act="filter" data-id="${c}" aria-pressed="${c===filter}"><span class="ring"><b style="background:${CATS[c]?.[1]||'#262626'}">${ico(CATS[c]?.[0]||'layout-grid')}</b></span>${c===filter?'<b>'+c+'</b>':c}</button>`;
+  const rank=c=>isFresh(c)?2:storiesOf(c).length?1:0;
+  const badge=c=>{const a=storiesOf(c);if(!a.length)return'';const old=seenPosts(),n=a.filter(h=>!old.includes(h.id)).length;
+    return `<span class="sbadge">${ico(c==='All'?'clipboard-check':a.at(-1).kind==='copy'?'notebook':'file-text')}${n?`<sup>+${n}</sup>`:''}</span>`};
+  const story=c=>`<button class="story ${isFresh(c)?'new':''}" data-act="story" data-id="${c}" aria-pressed="${c===filter}"><span class="ring"><b style="background-color:${CATS[c]?.[1]||'#262626'}">${ico(CATS[c]?.[0]||'layout-grid')}</b>${badge(c)}</span>${c===filter?'<b>'+c+'</b>':c}</button>`;
   const list=recent(hwOnly()).filter(h=>filter==='All'||h.cat===filter);
-  return `<div class="stories">${['All',...Object.keys(CATS)].map(story).join('')}</div>
+  return `<div class="stories">${['All',...Object.keys(CATS).sort((a,b)=>rank(b)-rank(a))].map(story).join('')}</div>
   ${banner()}${dash()}<div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search homework" dir="auto" value="${esc(q)}"></div>
   ${recent(data.notices).filter(n=>n.tag==='Urgent').slice(0,3).map(n=>`<div class="card" style="border-color:#dc2743"><b style="color:#dc2743">Urgent</b><h3 dir="auto">${esc(n.title)}</h3><p dir="auto">${esc(n.body)}</p>${pic(n.img)}${noticeTools(n)}</div>`).join('')}
   ${data.hw?list.map(post).join('')||'<p class="pad">No posts here yet.</p>':'<div class="sk"></div><div class="sk"></div>'}`},
@@ -540,6 +582,7 @@ app.addEventListener('click',e=>{
   if(act==='savett')F.updateDoc(F.doc(db,'classes',ttClass),{tt:pics.timetable}).then(()=>{pics.timetable='';render();toast('Timetable saved')}).catch(fail);
   if(act==='report'){const text=me.name+' report card\n'+data.results.map(r=>r.exam+' '+r.subject+': '+r.marks+'/'+r.total).join('\n');navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
   if(act==='card')printCard(id);
+  if(act==='story'){if(id==='All'&&filter!=='All'){filter='All';render()}else if(storiesOf(id).length)openStory(id);else{filter=id;render()}}
   if(act==='register')register();
   if(act==='backup')backup(id);
   if(act==='dphoto'&&confirm('Delete this photo?'))F.deleteDoc(F.doc(db,'gallery',id)).catch(fail);
