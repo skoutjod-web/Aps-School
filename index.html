@@ -76,6 +76,11 @@ nav .on{background:var(--g);color:#fff;box-shadow:0 4px 12px #dc274355}
 .badge{box-shadow:0 2px 6px #0003}
 .menu{display:flex;align-items:center;gap:12px;text-align:start;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px}
 .tile{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;color:#fff;flex:none;box-shadow:0 3px 8px #0003}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats button{margin:0;background:var(--card);color:var(--ink);border:1px solid var(--line);text-align:start}
+.stats b{display:block;font-size:1.5rem}
+#print{display:none}
+@media print{body{background:#fff;color:#000}body>*:not(#print){display:none!important}#print{display:block}#print table{width:100%;border-collapse:collapse;margin:8px 0 20px}#print td,#print th{border:1px solid #999;padding:6px;text-align:start}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 </head>
@@ -85,6 +90,7 @@ nav .on{background:var(--g);color:#fff;box-shadow:0 4px 12px #dc274355}
 <div class="logo">School Portal</div><div class="bar"><i></i></div>
 <p id="splash-msg" role="status">Getting your classroom ready…</p><button id="retry" hidden onclick="location.reload()">Try again</button></div></main>
 <div id="toast" role="status"></div>
+<div id="print"></div>
 <input id="pick" type="file" accept="image/*" hidden>
 <input id="apick" type="file" accept="audio/*" hidden>
 <div id="zoom" hidden><img alt="Full photo"></div>
@@ -137,6 +143,8 @@ A.onAuthStateChanged(auth,user=>{
     if(adm)watch('users',col('users'));
     if(me.role==='teacher'&&me.classId)watch('users',F.query(col('users'),F.where('classId','==',me.classId)));
     watch('results',adm?col('results'):F.query(col('results'),me.role==='teacher'?F.where('classId','==',me.classId):F.where('uid','==',me.id)));
+    const soft=(k,q)=>subs.push(F.onSnapshot(q,s=>{data[k]=s.docs.map(d=>({id:d.id,...d.data()}));delete data[k+'Err'];render()},()=>{data[k+'Err']=true;render()}));
+    soft('leaves',adm?col('leaves'):F.query(col('leaves'),me.role==='teacher'?F.where('classId','==',me.classId):F.where('uid','==',me.id)));
     if(me.role==='student')watch('myatt',F.query(col('attendance'),F.where('uid','==',me.id)));
   },fail);
 });
@@ -228,7 +236,30 @@ const savedIds=()=>{try{return JSON.parse(localStorage.getItem('saved_'+me.id))|
 let timerEnd=0;
 const left=()=>{const t=Math.max(0,Math.round((timerEnd-Date.now())/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 setInterval(()=>{if(!timerEnd)return;const c=document.getElementById('clock');if(c)c.textContent=left();if(Date.now()>=timerEnd){timerEnd=0;alertUser('Study timer','Time is up')}},1000);
-const bars=()=>{const m={};(data.results||[]).forEach(r=>{const x=m[r.subject]||=[0,0];x[0]+=+r.marks;x[1]+=+r.total});
+let resClass='',resExam='All';
+const resCls=()=>me.role==='admin'?resClass:me.classId;
+const pct=a=>Math.round(a.reduce((n,r)=>n+ +r.marks,0)/a.reduce((n,r)=>n+ +r.total,0)*100);
+const grade=p=>p>=80?'A1':p>=70?'A':p>=60?'B':p>=50?'C':p>=40?'D':p>=33?'E':'F';
+const shownResults=()=>(data.results||[]).filter(r=>(!staff()||!resCls()||r.classId===resCls())&&(resExam==='All'||r.exam===resExam));
+const classPanel=()=>{const c=resCls(),list=shownResults(),kids=(data.users||[]).filter(u=>u.role==='student'&&u.classId===c);
+  const rank=kids.map(u=>{const a=list.filter(r=>r.uid===u.id);return a.length&&{u,p:pct(a)}}).filter(Boolean).sort((a,b)=>b.p-a.p);
+  const exams=[...new Set((data.results||[]).map(r=>r.exam))];
+  return `${me.role==='admin'?`<select id="resc" aria-label="Class"><option value="">Choose class</option>${classOpts(resClass)}</select>`:''}<select id="rexam" aria-label="Exam">${opts(['All',...exams].map(e=>[e,e==='All'?'All exams':e,resExam]))}</select>
+  ${c&&rank.length?`<div class="card"><h3>Class average: ${pct(list)}%</h3>${bars(list)}</div><div class="card"><h3>Merit list</h3>${rank.map((x,i)=>`<div class="row"><span dir="auto">${i+1}. ${esc(x.u.name)}<br><small style="color:${x.p<40?'#dc2743':'var(--mute)'}">${x.p}%, grade ${grade(x.p)}${x.p<40?', needs help':''}</small></span><button class="ic" data-act="card" data-id="${x.u.id}">Report card</button></div>`).join('')}<button class="alt" data-act="csvres">Download results (Excel)</button></div>`:''}
+  ${c&&kids.length?`<form id="bulk" data-id="${c}" class="card"><h3>Enter marks for whole class</h3><input name="exam" placeholder="Exam, e.g. Mid Term" dir="auto" required><select name="subject">${opts(Object.keys(CATS).map(x=>[x,x]))}</select><input name="total" type="number" min="1" step="any" placeholder="Total marks" required>${kids.map(u=>`<label class="row"><span dir="auto">${esc(u.name)}</span><input name="m_${u.id}" type="number" min="0" step="any" style="width:90px" placeholder="Marks"></label>`).join('')}<button>Save all marks</button></form>`:''}`};
+function printCard(uid){const all=shownResults().filter(r=>r.uid===uid),u=uid===me.id?me:data.users.find(x=>x.id===uid);if(!all.length)return toast('No results to print');
+  document.getElementById('print').innerHTML=`<h1>Report card</h1><p dir="auto">${esc(u.name)}${className(u.classId)?', '+esc(className(u.classId)):''}</p>`+[...new Set(all.map(r=>r.exam))].map(x=>{const a=all.filter(r=>r.exam===x),p=pct(a);return `<h2 dir="auto">${esc(x)}</h2><table><tr><th>Subject</th><th>Marks</th><th>Grade</th></tr>${a.map(r=>`<tr><td>${esc(r.subject)}</td><td>${esc(r.marks)}/${esc(r.total)}</td><td>${grade(pct([r]))}</td></tr>`).join('')}<tr><th>Total</th><th>${p}%</th><th>${grade(p)}</th></tr></table>`}).join('');print()}
+function csv(name,rows){const cell=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"'};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const dash=()=>{const tile=(n,label,t)=>`<button data-act="tab" data-id="${t}"><b>${n}</b><small>${label}</small></button>`,count=r=>(data.users||[]).filter(u=>u.role===r).length;
+  const open=hwOnly().filter(h=>!has(h,'done')),soon=hwOnly().filter(h=>h.due>=day&&(new Date(h.due)-new Date(day))<=6048e5).length;
+  const m=(data.myatt||[]).filter(a=>a.date.startsWith(day.slice(0,7)));
+  const tiles=me.role==='admin'?tile(count('student'),'Students','admin')+tile(count('teacher'),'Teachers','admin')+tile(count('pending'),'To approve','admin')
+   :me.role==='teacher'?tile(count('student'),'My students','results')+tile(soon,'Due this week','calendar')+`<button data-act="att"><b>✓</b><small>Attendance</small></button>`
+   :tile(open.length,'To do','todo')+tile(soon,'Due this week','calendar')+tile(m.length?Math.round(m.filter(a=>a.status!=='Absent').length/m.length*100)+'%':'–','Attendance','profile');
+  return `<div class="pad" style="padding-bottom:0"><h2 dir="auto">Assalam o alaikum, ${esc(me.name)}</h2><div class="stats">${tiles}</div>${alerts()}</div>`};
+const alerts=()=>{const n=staff()?(data.leaves||[]).filter(l=>l.status==='Pending').length:0;return n?`<button class="alt" data-act="tab" data-id="leave">${n} leave application(s) waiting</button>`:''};
+const bars=(list=data.results||[])=>{const m={};list.forEach(r=>{const x=m[r.subject]||=[0,0];x[0]+=+r.marks;x[1]+=+r.total});
   return Object.entries(m).map(([k,[a,b]])=>{const p=Math.round(a/b*100);return `<div>${esc(k)} <small>${p}%</small><div style="height:8px;border-radius:9px;background:var(--line);overflow:hidden"><div style="width:${Math.min(p,100)}%;height:100%;background:${CATS[k]?.[1]||'#0095f6'}"></div></div></div>`}).join('')};
 const setSize=n=>{document.body.style.fontSize=n+'px';try{localStorage.size=n}catch{}};
 try{if(+localStorage.size)setSize(+localStorage.size)}catch{}
@@ -265,12 +296,19 @@ let quizId='',vsub;
 const questions=h=>(h.body||'').split('\n').map(l=>l.split('|').map(x=>x.trim()).filter(Boolean)).filter(p=>p.length>2).map(([q,right,...wrong])=>({q,right,choices:[right,...wrong].sort()}));
 const MARK='<span class="mark"><svg viewBox="0 0 100 100" width="28" height="28" fill="#fff" aria-hidden="true"><path d="M50 25 85 42 50 59 15 42ZM30 54l20 10 20-10v16l-20 8-20-8Z"/></svg></span>';
 const tint=(a,b)=>`linear-gradient(135deg,${a},${b})`;
-const MENU={att:['calendar-check',tint('#11998e','#38ef7d')],results:['award',tint('#f7971e','#ffb200')],timetable:['clock',tint('#2193b0','#6dd5ed')],todo:['list-todo',tint('#4776e6','#8e54e9')],saved:['star',tint('#f09433','#dc2743')],quiz:['vote',tint('#cc2366','#bc1888')],calendar:['calendar-days',tint('#eb3349','#f45c43')],timer:['timer',tint('#614385','#516395')],admin:['shield-check',tint('#0f2027','#2c5364')],random:['dices',tint('#8e2de2','#4a00e0')],size:['a-large-small',tint('#1d976c','#2b8c6b')],pw:['key-round',tint('#536976','#292e49')],out:['log-out',tint('#cb2d3e','#ef473a')]};
+const MENU={att:['calendar-check',tint('#11998e','#38ef7d')],results:['award',tint('#f7971e','#ffb200')],timetable:['clock',tint('#2193b0','#6dd5ed')],todo:['list-todo',tint('#4776e6','#8e54e9')],saved:['star',tint('#f09433','#dc2743')],quiz:['vote',tint('#cc2366','#bc1888')],calendar:['calendar-days',tint('#eb3349','#f45c43')],timer:['timer',tint('#614385','#516395')],admin:['shield-check',tint('#0f2027','#2c5364')],random:['dices',tint('#8e2de2','#4a00e0')],size:['a-large-small',tint('#1d976c','#2b8c6b')],pw:['key-round',tint('#536976','#292e49')],leave:['mail',tint('#b24592','#f15f79')],out:['log-out',tint('#cb2d3e','#ef473a')]};
 const post=h=>`<article class="card" data-id="${h.id}"><div class="row">${av(h.by)}<span><b dir="auto">${esc(h.by||'Teacher')}</b> <span style="color:var(--brand)">${ico('badge-check')}</span><br><small>${esc(className(h.classId))}, ${ago(h.at)}</small></span>${badge(h.cat)}</div>
 <h3 dir="auto">${esc(h.title)}</h3><p dir="auto">${esc(h.body)}</p>${h.more?.length?`<div class="swipe">${[h.img,...h.more].map(pic).join('')}</div><small>${h.more.length+1} photos, swipe to see all</small>`:pic(h.img)}${staff()?noPhoto('homework',h):''}${dueTag(h)}
 <div class="row"><button class="ic ${has(h,'likes')?'liked':''}" data-act="like" data-id="${h.id}" aria-label="Like">${ico('heart')} ${cnt(h.likes)||''}</button><button class="ic" data-act="open" data-id="${h.id}" aria-label="Comments">${ico('message-circle')}</button><button class="ic" data-act="share" data-id="${h.id}" aria-label="Share">${ico('send')}</button><button class="ic" data-act="save" data-id="${h.id}" aria-label="Save post" style="${savedIds().includes(h.id)?'color:#f09433':''}">${ico('star')}</button>${staff()?`<small>${cnt(h.done)} done</small>`:`<span></span><button class="ic" data-act="done" data-id="${h.id}">${ico(has(h,'done')?'bookmark-check':'bookmark')} ${has(h,'done')?'Done':'Mark done'}</button>`}${staff()?`<span></span><button class="ic" data-act="edit" data-id="${h.id}" aria-label="Edit">${ico('pencil')}</button><button class="ic" data-act="remove" data-id="${h.id}" aria-label="Delete homework">${ico('trash-2')}</button>`:''}</div></article>`;
 
+const sendText=text=>navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail);
+const onLeave=(uid,d)=>(data.leaves||[]).some(l=>l.uid===uid&&l.status==='Approved'&&l.from<=d&&l.to>=d);
+const notSetUp='<div class="pad"><p>This feature is not set up yet. The admin needs to add the new Firestore rules.</p></div>';
+
 const views={
+leave(){if(data.leavesErr)return notSetUp;
+  return `<div class="pad"><h2>Leave applications</h2>${me.role==='student'?`<form id="leave" class="card"><label>From<input name="from" type="date" min="${day}" required></label><label>To<input name="to" type="date" min="${day}" required></label><textarea name="reason" placeholder="Reason" dir="auto" maxlength="500" required></textarea><button>Send application</button></form>`:''}
+  ${recent(data.leaves).map(l=>`<div class="card"><b dir="auto">${esc(l.name)}</b> <small>${esc(className(l.classId))}</small><br><small>${esc(l.from)} to ${esc(l.to)}</small><p dir="auto">${esc(l.reason)}</p><b style="color:${l.status==='Approved'?'#1d7a46':l.status==='Rejected'?'#dc2743':'#a67c00'}">${esc(l.status)}</b>${staff()&&l.status==='Pending'?`<div class="row"><button data-act="leaveset" data-id="${l.id}|Approved">Approve</button><button class="alt" data-act="leaveset" data-id="${l.id}|Rejected">Reject</button></div>`:''}</div>`).join('')||'<p>No applications yet.</p>'}</div>`},
 quiz(){const all=recent(data.hw).filter(h=>h.kind==='quiz'),h=all.find(x=>x.id===quizId);
   if(!h)return `<div class="pad"><h2>Quiz polls</h2>${all.map(x=>`<div class="card row">${badge(x.cat)}<span dir="auto">${esc(x.title)}</span><button class="ic" data-act="quiz" data-id="${x.id}">Open</button></div>`).join('')||'<p>No polls yet.</p>'}</div>`;
   const mode=h.mode||'both',mark=mode!=='percent',bars=mode!=='answer'||staff(),list=questions(h),votes=data.votes||[],mine=i=>votes.find(v=>v.uid===me.id&&v.q===i);
@@ -290,7 +328,7 @@ saved(){const ids=savedIds(),list=recent(data.hw).filter(h=>ids.includes(h.id));
   return `<div class="pad"><h2>Saved posts</h2>${list.map(post).join('')||'<p>Tap the star on a post to save it here.</p>'}</div>`},
 timer(){return `<div class="pad" style="text-align:center"><h2>Study timer</h2><div id="clock" style="font-size:4rem;font-weight:800">${timerEnd?left():'25:00'}</div><button data-act="timer" data-id="25">Study 25 minutes</button><button class="alt" data-act="timer" data-id="5">Break 5 minutes</button><button class="alt" data-act="timer" data-id="0">Stop</button></div>`},
 monthly(){return `<div class="pad"><h2>Monthly attendance</h2>${me.role==='admin'?`<select id="repc"><option value="">Choose class</option>${classOpts(attClass)}</select>`:''}<input id="repm" type="month" value="${repMonth}">
-  ${(data.rep||[]).map(r=>`<div class="card row"><span><b dir="auto">${esc(r.name)}</b><br><small>Present ${r.p}, Late ${r.l}, Absent ${r.x}</small></span><b>${r.pct}</b></div>`).join('')||'<p>No report to show.</p>'}${data.rep?.length?'<button data-act="sharerep">Share report</button>':''}</div>`},
+  ${(data.rep||[]).map(r=>`<div class="card row"><span><b dir="auto">${esc(r.name)}</b><br><small>Present ${r.p}, Late ${r.l}, Absent ${r.x}</small></span><b style="color:${parseInt(r.pct)<75?'#dc2743':'inherit'}">${r.pct}</b></div>`).join('')||'<p>No report to show.</p>'}${data.rep?.length?'<button data-act="sharerep">Share report</button><button class="alt" data-act="csvatt">Download report (Excel)</button>':''}</div>`},
 timetable(){const id=me.role==='admin'?ttClass:me.classId,c=data.classes?.find(c=>c.id===id);
   return `<div class="pad"><h2>Timetable</h2>${me.role==='admin'?`<select id="ttc"><option value="">Choose class</option>${classOpts(ttClass)}</select>`:''}${pic(c?.tt)||'<p>No timetable to show.</p>'}${me.role==='admin'&&c?`${attach('timetable')}${pics.timetable?'<button data-act="savett">Save timetable</button>':''}`:''}</div>`},
 edit(){const h=data.hw?.find(h=>h.id===editId);if(!h)return '<p class="pad">This post was removed.</p>';
@@ -302,16 +340,16 @@ copies(){const every=recent(data.hw).filter(h=>h.kind==='copy'),cur=every.find(h
   const chapters=[...new Set(all.map(h=>h.chapter?.trim()||'Other work'))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   return `<div class="pad"><h2>Fair Work copies</h2><select id="cs">${opts(['All',...Object.keys(CATS)].map(c=>[c,c==='All'?'All subjects':c,copySub]))}</select>${next?`<div class="card" style="border-color:#f09433"><b>Next copy check: ${esc(next.due)}</b><br><span dir="auto">${esc(next.cat)}: ${esc(next.title)}</span></div>`:''}
   ${chapters.map(n=>`<h3 dir="auto">${esc(n)}</h3><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:3px">${all.filter(h=>(h.chapter?.trim()||'Other work')===n).map(tile).join('')}</div>`).join('')||'<p>No copies uploaded yet.</p>'}</div>`},
-results(){return `<div class="pad"><h2>Exam results</h2>${me.role==='student'?bars():''}${me.role==='student'&&data.results?.length?'<button class="alt" data-act="report">Share my report card</button>':''}${staff()?`<form id="result" class="card"><select name="uid" required><option value="">Choose student</option>${opts((data.users||[]).filter(u=>u.role==='student').map(u=>[u.id,u.name]))}</select><input name="exam" placeholder="Exam, e.g. Mid Term" dir="auto" required><select name="subject">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="marks" type="number" min="0" step="any" placeholder="Marks obtained" required><input name="total" type="number" min="1" step="any" placeholder="Total marks" required><button>Save result</button></form>`:''}
-  ${recent(data.results).map(r=>`<div class="card row"><span><b dir="auto">${esc(staff()?data.users?.find(u=>u.id===r.uid)?.name||'Student':r.subject)}</b><br><small dir="auto">${esc(r.exam)}${staff()?', '+esc(r.subject):''}</small></span><b>${esc(r.marks)}/${esc(r.total)}<br><small>${Math.round(r.marks/r.total*100)}%</small></b>${staff()?`<button class="ic" data-act="dresult" data-id="${r.id}" aria-label="Delete result">${ico('trash-2')}</button>`:''}</div>`).join('')||'<p>No results yet.</p>'}</div>`},
+results(){return `<div class="pad"><h2>Exam results</h2>${staff()?classPanel():bars()}${me.role==='student'&&data.results?.length?'<button class="alt" data-act="report">Share my report card</button><button data-act="card" data-id="'+me.id+'">Print or save as PDF</button>':''}${staff()?`<form id="result" class="card"><select name="uid" required><option value="">Choose student</option>${opts((data.users||[]).filter(u=>u.role==='student').map(u=>[u.id,u.name]))}</select><input name="exam" placeholder="Exam, e.g. Mid Term" dir="auto" required><select name="subject">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="marks" type="number" min="0" step="any" placeholder="Marks obtained" required><input name="total" type="number" min="1" step="any" placeholder="Total marks" required><button>Save result</button></form>`:''}
+  ${recent(shownResults()).map(r=>`<div class="card row"><span><b dir="auto">${esc(staff()?data.users?.find(u=>u.id===r.uid)?.name||'Student':r.subject)}</b><br><small dir="auto">${esc(r.exam)}${staff()?', '+esc(r.subject):''}</small></span><b>${esc(r.marks)}/${esc(r.total)}<br><small>${Math.round(r.marks/r.total*100)}%</small></b>${staff()?`<button class="ic" data-act="dresult" data-id="${r.id}" aria-label="Delete result">${ico('trash-2')}</button>`:''}</div>`).join('')||'<p>No results yet.</p>'}</div>`},
 attendance(){const n=k=>(data.att||[]).filter(a=>a.status===k).length;
-  return `<div class="pad"><h2>Attendance</h2><button class="alt" data-act="monthly">Monthly report</button>${me.role==='admin'?`<select id="attc"><option value="">Choose class</option>${classOpts(attClass)}</select>`:''}<input id="attd" type="date" value="${attDate}" max="${day}"><p>Present ${n('Present')}, Late ${n('Late')}, Absent ${n('Absent')}</p>
-  ${students().map(u=>{const now=data.att?.find(a=>a.uid===u.id)?.status;return `<div class="card"><b dir="auto">${esc(u.name)}</b><div class="row">${['Present','Late','Absent'].map(k=>`<button class="${now===k?'':'alt'}" data-act="mark" data-id="${u.id}|${k}">${k}</button>`).join('')}</div></div>`}).join('')||'<p>No students to show.</p>'}</div>`},
+  return `<div class="pad"><h2>Attendance</h2><button class="alt" data-act="monthly">Monthly report</button>${me.role==='admin'?`<select id="attc"><option value="">Choose class</option>${classOpts(attClass)}</select>`:''}<input id="attd" type="date" value="${attDate}" max="${day}"><p>Present ${n('Present')}, Late ${n('Late')}, Absent ${n('Absent')}</p>${students().length?'<button data-act="allpresent">Mark the rest present</button>':''}${n('Absent')?'<button class="alt" data-act="absent">Share absent list</button>':''}
+  ${students().map(u=>{const now=data.att?.find(a=>a.uid===u.id)?.status;return `<div class="card"><b dir="auto">${esc(u.name)}</b>${onLeave(u.id,attDate)?' <small>(approved leave)</small>':''}<div class="row">${['Present','Late','Absent'].map(k=>`<button class="${now===k?'':'alt'}" data-act="mark" data-id="${u.id}|${k}">${k}</button>`).join('')}</div></div>`}).join('')||'<p>No students to show.</p>'}</div>`},
 home(){
   const story=c=>`<button class="story ${seen.has(c)?'seen':''}" data-act="filter" data-id="${c}" aria-pressed="${c===filter}"><span class="ring"><b style="background:${CATS[c]?.[1]||'#262626'}">${ico(CATS[c]?.[0]||'layout-grid')}</b></span>${c===filter?'<b>'+c+'</b>':c}</button>`;
   const list=recent(hwOnly()).filter(h=>filter==='All'||h.cat===filter);
   return `<div class="stories">${['All',...Object.keys(CATS)].map(story).join('')}</div>
-  <div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search homework" dir="auto" value="${esc(q)}"></div>
+  ${dash()}<div class="pad" style="padding-bottom:0"><input id="q" type="search" placeholder="Search homework" dir="auto" value="${esc(q)}"></div>
   ${recent(data.notices).filter(n=>n.tag==='Urgent').slice(0,3).map(n=>`<div class="card" style="border-color:#dc2743"><b style="color:#dc2743">Urgent</b><h3 dir="auto">${esc(n.title)}</h3><p dir="auto">${esc(n.body)}</p>${pic(n.img)}${noticeTools(n)}</div>`).join('')}
   ${data.hw?list.map(post).join('')||'<p class="pad">No posts here yet.</p>':'<div class="sk"></div><div class="sk"></div>'}`},
 new(){return `<div class="pad"><h2>New homework</h2><form id="hw"><select name="kind"><option value="hw">Homework</option><option value="copy">Fair Work copy (date = checking date)</option><option value="quiz">Quiz poll</option></select><select name="mode" aria-label="Poll result style"><option value="both">Poll: right/wrong and percentage</option><option value="answer">Poll: right/wrong only</option><option value="percent">Poll: percentage only (opinion poll)</option></select>${me.role==='admin'?`<select name="classId" required>${classOpts()}</select>`:''}<select name="cat">${opts(Object.keys(CATS).map(c=>[c,c]))}</select><input name="title" placeholder="Title" dir="auto" required><input name="chapter" placeholder="Chapter or unit (for Fair Work)" dir="auto"><input name="due" type="date" required aria-label="Due date"><textarea name="body" placeholder="Instructions. For a quiz, one question per line: Question | right answer | wrong | wrong" dir="auto" rows="5"></textarea>${attach('hw')}<button>Share</button></form>
@@ -322,7 +360,7 @@ notices(){return `<div class="pad"><h2>Notices</h2>${self.Notification?.permissi
 profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
   return `<div class="pad"><div class="row">${av(me.name)}<span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
   ${me.role==='student'?(()=>{const all=hwOnly().length,d=hwOnly().filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
-  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="quiz">Quiz polls</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<button class="alt" data-act="size">Change text size</button><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
+  <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="leave">Leave applications</button><button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="quiz">Quiz polls</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<button class="alt" data-act="size">Change text size</button><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
 admin(){return `<div class="pad"><h2>Admin panel</h2><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
   ${(data.classes||[]).map(c=>`<div class="card row"><span dir="auto">${esc(c.name)}</span><button class="ic" data-act="dclass" data-id="${c.id}" aria-label="Delete class">${ico('trash-2')}</button></div>`).join('')}
   <input id="uq" type="search" placeholder="Search by name or email" value="${esc(uq)}">
@@ -384,6 +422,12 @@ app.addEventListener('click',e=>{
   if(act==='edit'){editId=id;tab='edit';render();scrollTo(0,0)}
   if(act==='savett')F.updateDoc(F.doc(db,'classes',ttClass),{tt:pics.timetable}).then(()=>{pics.timetable='';render();toast('Timetable saved')}).catch(fail);
   if(act==='report'){const text=me.name+' report card\n'+data.results.map(r=>r.exam+' '+r.subject+': '+r.marks+'/'+r.total).join('\n');navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
+  if(act==='card')printCard(id);
+  if(act==='absent')sendText('Absent on '+attDate+'\n'+students().filter(u=>data.att.some(a=>a.uid===u.id&&a.status==='Absent')).map(u=>u.name+(onLeave(u.id,attDate)?' (on leave)':'')).join('\n'));
+  if(act==='leaveset'){const [lid,status]=id.split('|');F.updateDoc(F.doc(db,'leaves',lid),{status}).catch(fail)}
+  if(act==='csvres')csv('results.csv',[['Student','Exam','Subject','Marks','Total'],...shownResults().map(r=>[data.users.find(u=>u.id===r.uid)?.name||'Student',r.exam,r.subject,r.marks,r.total])]);
+  if(act==='csvatt')csv('attendance-'+repMonth+'.csv',[['Student','Present','Late','Absent','Percent'],...data.rep.map(r=>[r.name,r.p,r.l,r.x,r.pct])]);
+  if(act==='allpresent'){const classId=me.role==='admin'?attClass:me.classId;students().filter(u=>!data.att.some(a=>a.uid===u.id)).forEach(u=>F.setDoc(F.doc(db,'attendance',u.id+'_'+attDate),{uid:u.id,classId,date:attDate,status:'Present'}).catch(fail))}
   if(act==='monthly'){tab='monthly';loadRep()}
   if(act==='sharerep'){const text='Attendance '+repMonth+'\n'+data.rep.map(r=>r.name+': '+r.pct+' (P '+r.p+', L '+r.l+', A '+r.x+')').join('\n');navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
   if(act==='save'){const a=savedIds();try{localStorage.setItem('saved_'+me.id,JSON.stringify(a.includes(id)?a.filter(x=>x!==id):[...a,id]))}catch{}render()}
@@ -409,6 +453,24 @@ app.addEventListener('click',e=>{
   if(act==='lock')F.updateDoc(F.doc(db,'homework',id),{locked:!data.hw.find(h=>h.id===id).locked}).catch(fail);
 });
 
+app.addEventListener('change',e=>{if(e.target.id==='resc')resClass=e.target.value;else if(e.target.id==='rexam')resExam=e.target.value;else return;render()});
+let saving=false;
+async function saveBulk(f,v){if(saving)return;if(!navigator.onLine)return toast('Connect to the internet to save marks');
+  const exam=v.exam.trim(),total=+v.total,classId=f.dataset.id;
+  const rows=Object.entries(v).filter(([k,m])=>k.startsWith('m_')&&m!=='').map(([k,marks])=>({uid:k.slice(2),marks}));
+  if(!exam||!rows.length)return toast('Enter the exam name and at least one mark');
+  if(rows.some(r=>+r.marks<0||+r.marks>total))return toast('Marks must be between 0 and '+total);
+  const fresh=rows.filter(r=>!data.results.some(x=>x.uid===r.uid&&x.exam===exam&&x.subject===v.subject));
+  saving=true;
+  try{await Promise.all(fresh.map(r=>F.addDoc(F.collection(db,'results'),{...r,exam,subject:v.subject,total:v.total,classId,at:F.serverTimestamp()})));
+    app.querySelectorAll('#bulk [name^=m_]').forEach(i=>i.value='');
+    toast(`Saved ${fresh.length}.`+(fresh.length<rows.length?` Skipped ${rows.length-fresh.length} already entered.`:''))}
+  finally{saving=false}}
+
+async function sendLeave(f,v){if(!me.classId)return toast('You are not in a class yet');if(v.to<v.from)return toast('The end date is before the start date');
+  await F.addDoc(F.collection(db,'leaves'),{...v,uid:me.id,name:me.name,classId:me.classId,status:'Pending',at:F.serverTimestamp()});
+  app.querySelector('#leave')?.querySelectorAll('input,textarea').forEach(i=>i.value='');toast('Application sent')}
+
 app.addEventListener('submit',async e=>{
   e.preventDefault();
   const f=e.target,v=Object.fromEntries(new FormData(f)),at=F.serverTimestamp();
@@ -422,6 +484,8 @@ app.addEventListener('submit',async e=>{
     const owner=replyOwner||(privOn&&!staff()?me.id:'');
     if(f.id==='comment'&&rec)return toast('Stop the recording first');
     if(f.id==='comment'&&!v.text.trim()&&!pics.comment&&!voice)return;
+    if(f.id==='bulk')return await saveBulk(f,v);
+    if(f.id==='leave')return await sendLeave(f,v);
     if(!f.classList.contains('user'))f.reset();
     if(f.classList.contains('user'))await F.updateDoc(F.doc(db,'users',f.dataset.id),v);
     if(f.id==='result'){await add({...v,classId:data.users.find(u=>u.id===v.uid).classId,at},'results');toast('Result saved')}
