@@ -127,6 +127,14 @@ h3{color:var(--brand)}
 .sbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;text-align:center}
 .sbody img{max-width:100%;max-height:65%;object-fit:contain;border-radius:12px}
 #sv h3{color:#fff;font-size:1.4rem}#sv small{color:#ddd}#sv button{width:auto;background:#fff2;color:#fff}
+
+.av{overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.av.big{width:76px;height:76px;font-size:1.8rem}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 4px}
+.pgrid button{width:100%;padding:0;margin:0;border-radius:50%;aspect-ratio:1;overflow:hidden;background:none;border:2px solid var(--line)}
+.pgrid button.sel{border-color:var(--brand)}
+.pgrid img{width:100%;height:100%;object-fit:cover;display:block}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 </head>
@@ -139,6 +147,7 @@ h3{color:var(--brand)}
 <div id="print"></div>
 <input id="pick" type="file" accept="image/*" hidden>
 <input id="apick" type="file" accept="audio/*" hidden>
+<input id="ppick" type="file" accept="image/*" hidden>
 <div id="zoom" hidden><img alt="Full photo"></div>
 <script>
 try{document.documentElement.dataset.theme=localStorage.theme||''}catch{}
@@ -219,7 +228,9 @@ const classOpts=sel=>opts((data.classes||[]).map(c=>[c.id,c.name,sel]));
 const seen=new Set();
 const toast=m=>{const t=document.getElementById('toast');t.textContent=m;clearTimeout(t.h);t.h=setTimeout(()=>t.textContent='',4000)};
 const ico=n=>`<i data-lucide="${n}"></i>`;
-const av=n=>`<div class="av">${esc([...(n||'S')][0])}</div>`;
+const AVATARS=["https://media.base44.com/images/public/6b368a084d08f9eb783d2027/621eb36c1afc366c281310f98137500d_generated_image.png","https://media.base44.com/images/public/6b368a084d08f9eb783d2027/f45c5ee777614ce70f49ecf460387b43_generated_image.png","https://media.base44.com/images/public/6b368a084d08f9eb783d2027/d455bdd700271d77cf899912301a5414_generated_image.png","https://media.base44.com/images/public/6b368a084d08f9eb783d2027/1fae48426ffab92305ff3d3123a35a71_generated_image.png","https://media.base44.com/images/public/6b368a084d08f9eb783d2027/5d0546b101fb2c5ccdbe3642e43053db_generated_image.png","https://media.base44.com/images/public/6b368a084d08f9eb783d2027/e02a06ff86cca8726f0df55681654676_generated_image.png"];
+const photoOf=n=>(n&&me&&n===me.name?me.photo:"")||(data.users||[]).find(u=>u.name===n)?.photo||"";
+const av=(n,big)=>`<div class="av${big?" big":""}">${photoOf(n)?`<img src="${esc(photoOf(n))}" alt="">`:esc([...(n||"S")][0])}</div>`;
 const ago=t=>{if(!t)return'now';const m=(Date.now()-t.toMillis())/60000;return m<1?'now':m<60?~~m+'m':m<1440?~~(m/60)+'h':~~(m/1440)+'d'};
 const recent=a=>(a||[]).slice().sort((x,y)=>(y.at?.seconds||Infinity)-(x.at?.seconds||Infinity));
 const theme=t=>{document.documentElement.dataset.theme=t;try{localStorage.theme=t}catch{}};
@@ -236,6 +247,10 @@ pick.onchange=async()=>{const files=[...pick.files].slice(0,4);if(!files.length)
   try{// several photos must share the 1 MB limit of one record
     const a=[];for(const f of files)a.push(await shrink(f,files.length>1?220000:600000));
     pics[picking]=a[0];if(picking==='hw')pics.more=a.slice(1);render()}catch{toast('Could not read that photo')}};
+
+const ppick=document.getElementById('ppick');
+async function savePhoto(p){try{await F.updateDoc(F.doc(db,'users',me.id),{photo:p});me.photo=p;render();toast('Profile picture updated')}catch(e){fail(e)}}
+ppick.onchange=async()=>{const f=ppick.files[0];if(!f)return;try{const d=await shrink(f,200000);await savePhoto(d)}catch(e){toast('Could not read that photo')}ppick.value=''};
 document.addEventListener('click',e=>{if(e.target.matches('.zoom')){zoom.firstChild.src=e.target.src;zoom.hidden=false}else if(e.target.closest('#zoom'))zoom.hidden=true});
 let q='',tapId,tapAt=0;
 const cnt=a=>new Set(a).size;
@@ -539,7 +554,8 @@ notices(){return `<div class="pad"><h2>Notices</h2>${self.Notification?.permissi
   ${recent(data.replies).slice(0,5).map(r=>`<div class="card" dir="auto"><b>${esc(r.name)}</b> commented on ${esc(r.title)} <small>${ago(r.at)}</small></div>`).join('')}${staff()?`${me.role==='admin'?`<div class="card"><button type="button" class="alt" data-act="nrec">${nrec?'Stop recording':nvoice?'Record again':'Record voice notice'}</button>${voiceTag({voice:nvoice})}</div>`:''}<form id="notice" class="card"><select name="tag">${opts(['Urgent','Exam','Holiday','Events'].map(t=>[t,t]))}</select><select name="audience">${me.role==='admin'?'<option value="all">Whole school</option><option value="teachers">Teachers</option>'+classOpts():opts([[me.classId,'My class']])}</select><input name="title" placeholder="Title" dir="auto" required><textarea name="body" placeholder="Message" dir="auto"></textarea>${attach('notice')}<button>Publish notice</button></form>`:''}
   ${recent(data.notices).map(x=>`<div class="card"><small>${esc(x.tag)}, ${ago(x.at)}</small><h3 dir="auto">${esc(x.title)}</h3><p dir="auto">${esc(x.body)}</p>${pic(x.img)}${noticeTools(x)}</div>`).join('')||'<p>No notices yet.</p>'}</div>`},
 profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
-  return `<div class="pad"><div class="row">${av(me.name)}<span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
+  return `<div class="pad"><div class="row">${av(me.name,1)}<span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
+  <div class="card"><b>Profile picture</b><div class="pgrid">${AVATARS.map((p,i)=>`<button data-act="pickav" data-id="${i}" class="${me.photo===p?'sel':''}"><img src="${p}" alt=""></button>`).join('')}</div><button class="alt" data-act="pphoto">Use my own photo</button>${me.photo?'<button class="alt" data-act="noav">Remove picture</button>':''}</div>
   ${me.role==='student'?(()=>{const all=hwOnly().length,d=hwOnly().filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
   <div class="card">${me.role==='admin'?`Students: ${n('student')}<br>Teachers: ${n('teacher')}<br>Classes: ${data.classes?.length||0}<br>Waiting for approval: ${n('pending')}`:`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="leave">Leave applications</button>${staff()?'<button data-act="tab" data-id="records">Student records</button>':''}<button data-act="tab" data-id="datesheet">Exam date sheet</button>${me.role!=='student'?'<button data-act="tab" data-id="staffatt">Teacher attendance</button>':''}${me.role!=='teacher'?'<button data-act="tab" data-id="suggest">Suggestion box</button><button data-act="tab" data-id="library">Library</button>':''}${staff()?'<button data-act="tab" data-id="messages">Messages</button>':''}<button data-act="tab" data-id="gallery">School gallery</button><button data-act="tab" data-id="notes">Study notes</button><button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="quiz">Quiz polls</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<label class="card row" style="grid-column:1/-1">A<input id="sizer" type="range" min="13" max="21" aria-label="Text size" value="${parseInt(getComputedStyle(document.body).fontSize)}"><b style="font-size:1.4em">A</b></label><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
 admin(){return `<div class="pad"><h2>Admin panel</h2><div class="card"><b>Data backup</b><button class="alt" data-act="backup" data-id="students">Students</button><button class="alt" data-act="backup" data-id="attendance">Attendance</button><button class="alt" data-act="backup" data-id="results">Results</button><button class="alt" data-act="backup" data-id="users">All accounts</button></div><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
@@ -597,6 +613,9 @@ app.addEventListener('click',e=>{
   if(act==='dnotice'&&confirm('Delete this notice?'))F.deleteDoc(F.doc(db,'notices',id)).catch(fail);
   if(act==='dclass'&&confirm('Delete this class? Move its students to another class first.'))F.deleteDoc(F.doc(db,'classes',id)).catch(fail);
   if(act==='pw')A.sendPasswordResetEmail(auth,auth.currentUser.email).then(()=>toast('Password link sent to your email')).catch(fail);
+  if(act==='pphoto'){ppick.value='';ppick.click()}
+  if(act==='pickav')savePhoto(AVATARS[+id])
+  if(act==='noav')savePhoto('')
   if(act==='unpick'){pics[id]='';render()}
   if(act==='nophoto'&&confirm('Remove this photo?'))F.updateDoc(F.doc(db,...id.split('/')),{img:'',more:[]}).then(()=>toast('Photo removed')).catch(fail);
   if(act==='allow')Notification.requestPermission().then(render);
