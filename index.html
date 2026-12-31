@@ -670,6 +670,48 @@ async function sendLeave(f,v){if(!me.classId)return toast('You are not in a clas
 app.addEventListener('change',e=>{if(e.target.id==='stuc'){stuClass=e.target.value;stuId='';loadStu()}else if(e.target.id==='stus')stuId=e.target.value;else return;render()});
 app.addEventListener('change',e=>{if(e.target.id==='satd'){satDate=e.target.value||day;loaders.staffatt();render()}});
 app.addEventListener('change',e=>{if(e.target.id==='msgs'){msgId=e.target.value;render()}});
+// --- absent alert, diary, syllabus, meetings, substitutions ---
+const isPar=()=>me.role==='parent', kid=()=>isPar()?me.childId||'-':me.id;
+const byClass=()=>me.role==='admin'?[]:[F.where('classId','==',me.classId||'-')];
+Object.assign(loaders,{
+  diary:()=>load('diary','diary',...me.role==='admin'?[]:me.role==='teacher'?byClass():[F.where('uid','==',kid())]),
+  syllabus:()=>load('syl','syllabus',...byClass()),
+  meet:()=>load('meet','meetings',...byClass()),
+  subst:()=>load('subst','substitutions',...me.role==='admin'?[]:[F.where('teacherId','==',me.id)])
+});
+const page=(title,key,body)=>`<div class="pad"><button class="alt" data-act="tab" data-id="${isPar()?'parent':'profile'}">Back</button><h2>${title}</h2>${data[key+'Err']?notSetUp:body}</div>`;
+const userName=id=>esc(data.users?.find(u=>u.id===id)?.name||'');
+const classPick=()=>me.role==='admin'?`<select name="classId" required><option value="">Choose class</option>${classOpts('')}</select>`:'';
+const btn=(act,id,label)=>`<button class="alt" data-act="${act}" data-id="${id}">${label}</button>`;
+const list=(a,fn,empty)=>a?.length?a.map(x=>`<div class="card" dir="auto">${fn(x)}</div>`).join(''):`<p>${empty}</p>`;
+Object.assign(views,{
+  diary:()=>page('Diary and behaviour','diary',(staff()?`<form id="diaryf" class="card"><select name="uid" required><option value="">Choose student</option>${opts((data.users||[]).filter(u=>u.role==='student').map(u=>[u.id,u.name]))}</select><select name="type">${opts([['Praise','Praise'],['Concern','Concern'],['Note','Note']])}</select><textarea name="text" placeholder="Write the note" dir="auto" required></textarea><button>Save note</button></form>`:'')
+    +list(recent(data.diary),d=>`<b>${esc(d.type)}: ${esc(d.name)}</b><p>${esc(d.text)}</p><small>${esc(d.by)}, ${esc(d.date)}. ${d.ack?'Seen by parent':'Not seen by parent yet'}</small>${isPar()&&!d.ack?btn('ack',d.id,'I have seen this'):''}`,'No notes yet.')),
+  syllabus:()=>page('Syllabus','syl',(staff()?`<form id="sylf" class="card">${classPick()}<select name="subject">${opts(Object.keys(CATS).map(x=>[x,x]))}</select><input name="title" placeholder="Chapter name" dir="auto" required><button>Add chapter</button></form>`:'')
+    +list([...data.syl||[]].sort((a,b)=>(a.classId+a.subject).localeCompare(b.classId+b.subject)),s=>`<b>${s.done?'✓ ':''}${esc(s.title)}</b><br><small>${esc(className(s.classId))}, ${esc(s.subject)}, ${s.done?'done':'not done'}</small>${staff()?btn('syl',s.id,s.done?'Mark not done':'Mark done'):''}`,'No chapters added yet.')),
+  meet:()=>page('Parent-teacher meetings','meet',(staff()?`<form id="meetf" class="card">${classPick()}<input name="date" type="date" min="${day}" required><input name="time" type="time" required><button>Add time slot</button></form>`:'')
+    +list((data.meet||[]).filter(m=>m.date>=day).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),m=>`<b>${esc(m.date)} at ${esc(m.time)}</b><br><small>${esc(m.teacher)}, ${esc(className(m.classId))}. ${!m.parentId?'Free':m.parentId===me.id?'Booked by you':staff()?'Booked for '+userName(m.childId):'Booked'}</small>${isPar()&&!m.parentId?btn('book',m.id,'Book this time'):isPar()&&m.parentId===me.id?btn('unbook',m.id,'Cancel booking'):''}`,'No time slots yet.')),
+  subst:()=>page('Substitutions','subst',(me.role==='admin'?`<form id="substf" class="card"><input name="date" type="date" value="${day}" required>${classPick()}<input name="period" placeholder="Period, e.g. 3" required><select name="teacherId" required><option value="">Substitute teacher</option>${opts((data.users||[]).filter(u=>u.role==='teacher').map(u=>[u.id,u.name]))}</select><button>Assign period</button></form>`:'')
+    +list((data.subst||[]).filter(s=>s.date>=day).sort((a,b)=>a.date.localeCompare(b.date)),s=>`<b>${esc(s.date)}, period ${esc(s.period)}</b><br><small>${esc(className(s.classId))}, ${esc(s.teacher)}</small>`,'No substitutions.'))
+});
+const absent=()=>(data.myatt||[]).some(a=>a.date===day&&a.status==='Absent');
+const absentCard=()=>absent()?`<div class="card" role="alert" style="border:2px solid #dc2743"><b>${isPar()?esc(me.childName)+' was':'You were'} marked absent today.</b></div>`:'';
+const links=()=>[['diary','Diary and behaviour'],['syllabus','Syllabus'],['meet','Parent-teacher meetings'],['subst','Substitutions']].filter(([k])=>k==='subst'?staff():k!=='meet'||me.role!=='student').map(([k,t])=>btn('tab',k,t)).join('');
+const oldParent=views.parent,oldProfile=views.profile,oldHome=views.home;
+views.parent=()=>absentCard()+oldParent.call(views)+`<div class="pad">${links()}</div>`;
+views.profile=()=>oldProfile.call(views)+`<div class="pad">${links()}</div>`;
+views.home=()=>(me.role==='student'?absentCard():'')+oldHome.call(views);
+app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const{act,id}=b.dataset,up=(c,v)=>F.updateDoc(F.doc(db,c,id),v).catch(fail);
+  if(act==='ack')up('diary',{ack:true});
+  if(act==='syl')up('syllabus',{done:!data.syl.find(s=>s.id===id).done});
+  if(act==='book')up('meetings',{parentId:me.id,childId:me.childId});
+  if(act==='unbook')up('meetings',{parentId:'',childId:''})});
+app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),cid=v.classId||me.classId||'';
+  const save=(c,d)=>{F.addDoc(F.collection(db,c),d).then(()=>toast('Saved'),fail)};
+  if(f.id==='diaryf'){const u=data.users.find(x=>x.id===v.uid);save('diary',{...v,name:u.name,classId:u.classId,by:me.name,date:day,ack:false,at:F.serverTimestamp()})}
+  if(f.id==='sylf')save('syllabus',{...v,classId:cid,done:false});
+  if(f.id==='meetf')save('meetings',{...v,classId:cid,teacher:me.name,parentId:'',childId:''});
+  if(f.id==='substf')save('substitutions',{...v,teacher:data.users.find(u=>u.id===v.teacherId).name})});
 app.addEventListener('submit',async e=>{
   e.preventDefault();
   const f=e.target,v=Object.fromEntries(new FormData(f)),at=F.serverTimestamp();
