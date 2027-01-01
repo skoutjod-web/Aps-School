@@ -1015,6 +1015,145 @@ app.addEventListener('submit',e=>{
   toast('Absence note saved');
 });
 
+
+// --- Teacher Features: Lesson Bank, Missing-Work Escalation, Retake Queue, Handover Notes & Comment Macros ---
+const TEACHER_META_KEY = 'aps_teacher_meta_v1';
+function getTeacherMeta(){
+  try{const r=localStorage.getItem(TEACHER_META_KEY);if(r)return JSON.parse(r)}catch{}
+  return {templates:[],handovers:[],retakes:[],macros:['Neat work — keep it up!','Show all steps clearly.','Please get parent signature.','Submit missing work by tomorrow.']};
+}
+function saveTeacherMeta(m){
+  try{localStorage.setItem(TEACHER_META_KEY,JSON.stringify(m))}catch{}
+}
+let tFilter='all';
+
+function teacherBankCard(){
+  const m=getTeacherMeta();
+  return `<div class="card"><b>Lesson / Topic Bank</b>
+    <form id="ttplf" style="margin-top:6px">
+      <input name="title" placeholder="Template title (e.g. Lab Checklist)" dir="auto" required>
+      <textarea name="body" rows="2" placeholder="Reusable instructions or rubric" dir="auto" required></textarea>
+      <button type="submit" class="alt">Save template</button>
+    </form>
+    ${(m.templates||[]).map((t,i)=>`<div class="row" style="margin-top:6px"><span><b dir="auto">${esc(t.title)}</b><br><small dir="auto">${esc(t.body)}</small></span><button type="button" class="alt" style="width:auto" data-act="tusetpl" data-id="${i}">Use</button><button type="button" class="ic" data-act="tdeltpl" data-id="${i}" aria-label="Delete">${ico('trash-2')}</button></div>`).join('')}
+  </div>`;
+}
+
+function teacherHandoverCard(){
+  const m=getTeacherMeta();
+  const cid=me.role==='admin'?(attClass||me.classId||''):(me.classId||'');
+  const list=(m.handovers||[]).filter(h=>!cid||!h.classId||h.classId===cid).slice(-5).reverse();
+  return `<div class="card"><b>Period Handover Notes</b>
+    <form id="thandf" style="margin-top:6px">
+      <input name="note" placeholder="e.g. Stopped at Ex 4.2, projector cable loose" dir="auto" required>
+      <button type="submit" class="alt">Post handover</button>
+    </form>
+    ${list.map(h=>`<div style="margin-top:6px"><small><b>${esc(h.by)}</b> (${esc(h.date)}): <span dir="auto">${esc(h.note)}</span></small></div>`).join('')}
+  </div>`;
+}
+
+function teacherEscalationCard(){
+  const kids=(data.users||[]).filter(u=>u.role==='student'&&(me.role==='admin'||!me.classId||u.classId===me.classId));
+  const hwAll=hwOnly();
+  const flagged=kids.map(u=>{
+    const missed=hwAll.filter(h=>(!me.classId||me.role==='admin'||h.classId===u.classId)&&!(h.done||[]).includes(u.id)).length;
+    return {u,missed};
+  }).filter(x=>x.missed>=2);
+  return `<div class="card" style="border-left:4px solid #d97706">
+    <b>Missing-Work Escalation (2+ pending)</b>
+    ${flagged.length?flagged.map(x=>`<div class="row" style="margin-top:6px"><span><b dir="auto">${esc(x.u.name)}</b> <small>(${x.missed} pending)</small></span><button type="button" class="alt" style="width:auto" data-act="tescalate" data-id="${x.u.id}|${x.missed}">Draft note</button></div>`).join(''):'<br><small>No students with 2+ pending items.</small>'}
+  </div>`;
+}
+
+function teacherRetakeCard(){
+  const m=getTeacherMeta();
+  const kids=(data.users||[]).filter(u=>u.role==='student'&&(me.role==='admin'||!me.classId||u.classId===me.classId));
+  const list=m.retakes||[];
+  return `<div class="card"><b>Exam Retake / Makeup Queue</b>
+    <form id="tretf" class="row" style="flex-wrap:wrap;margin-top:6px">
+      <select name="uid" required style="flex:1;min-width:140px"><option value="">Student</option>${opts(kids.map(k=>[k.id,k.name]))}</select>
+      <input name="exam" placeholder="Exam" dir="auto" required style="flex:1;min-width:110px">
+      <input name="score" placeholder="Makeup score (optional)" dir="auto" style="width:130px">
+      <button type="submit" class="alt" style="width:auto">Add</button>
+    </form>
+    ${list.map((r,i)=>`<div class="row" style="margin-top:6px"><span><b dir="auto">${esc(r.name)}</b> · ${esc(r.exam)}${r.score?` <b>(${esc(r.score)})</b>`:' <small>(Pending)</small>'}</span><button type="button" class="ic" data-act="tdelret" data-id="${i}" aria-label="Remove">${ico('trash-2')}</button></div>`).join('')}
+  </div>`;
+}
+
+const _origNewView=views.new;
+views.new=function(){
+  const base=_origNewView();
+  if(!staff())return base;
+  return base + `<div class="pad" style="padding-top:0">${teacherBankCard()}${teacherHandoverCard()}</div>`;
+};
+
+const _origRecordsView=views.records;
+views.records=function(){
+  const base=_origRecordsView();
+  if(!staff())return base;
+  return base + `<div class="pad" style="padding-top:0">${teacherEscalationCard()}${teacherRetakeCard()}</div>`;
+};
+
+const _origSheet=sheet;
+sheet=function(){
+  const html=_origSheet();
+  if(!html||!staff())return html;
+  const m=getTeacherMeta();
+  const bar=`<div class="row" style="flex-wrap:wrap;gap:4px;margin:4px 0">${(m.macros||[]).map(x=>`<button type="button" class="ic" style="font-size:.75rem" data-act="tmacro" data-id="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>`;
+  return html.replace('<form id="comment"', bar+'<form id="comment"');
+};
+
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||!staff())return;
+  const {act,id}=b.dataset;
+  const m=getTeacherMeta();
+  if(act==='tusetpl'){
+    const t=(m.templates||[])[+id];if(!t)return;
+    const f=document.getElementById('hw');
+    if(f){f.elements.title.value=t.title;f.elements.body.value=t.body;toast('Template applied')}
+  }
+  if(act==='tdeltpl'){m.templates.splice(+id,1);saveTeacherMeta(m);render()}
+  if(act==='tdelret'){m.retakes.splice(+id,1);saveTeacherMeta(m);render()}
+  if(act==='tmacro'){
+    const inp=app.querySelector('#comment input[name=text]');
+    if(inp){inp.value=(inp.value?inp.value+' ':'')+id;inp.focus()}
+  }
+  if(act==='tescalate'){
+    const [uid,missed]=id.split('|');
+    const u=(data.users||[]).find(x=>x.id===uid);
+    const text=`Missing-work reminder: ${u?.name||'Student'} has ${missed} pending homework item(s).`;
+    sendText(text);
+    toast('Escalation note ready');
+  }
+});
+
+app.addEventListener('submit',e=>{
+  if(!staff())return;
+  const m=getTeacherMeta();
+  if(e.target.id==='ttplf'){
+    e.preventDefault();
+    const v=Object.fromEntries(new FormData(e.target));
+    m.templates=m.templates||[];
+    m.templates.push({title:v.title.trim(),body:v.body.trim()});
+    saveTeacherMeta(m);e.target.reset();render();toast('Template saved');
+  }
+  if(e.target.id==='thandf'){
+    e.preventDefault();
+    const v=Object.fromEntries(new FormData(e.target));
+    m.handovers=m.handovers||[];
+    m.handovers.push({by:me.name,classId:me.classId||attClass||'',date:day,note:v.note.trim()});
+    saveTeacherMeta(m);e.target.reset();render();toast('Handover posted');
+  }
+  if(e.target.id==='tretf'){
+    e.preventDefault();
+    const v=Object.fromEntries(new FormData(e.target));
+    const u=(data.users||[]).find(x=>x.id===v.uid);
+    m.retakes=m.retakes||[];
+    m.retakes.push({uid:v.uid,name:u?.name||'Student',exam:v.exam.trim(),score:(v.score||'').trim()});
+    saveTeacherMeta(m);e.target.reset();render();toast('Added to makeup queue');
+  }
+});
+
 // --- UI Polish: Custom School Branding, Exportable PDFs & Extended Urdu Labels ---
 const BRAND_KEY='aps_brand_v1';
 const PRESETS=[
