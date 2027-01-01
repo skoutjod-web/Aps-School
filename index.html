@@ -141,6 +141,10 @@ select{appearance:none;background:var(--card) url("data:image/svg+xml,<svg xmlns
 .caldots{display:flex;flex-wrap:wrap;gap:2px;justify-content:center}
 .caldots i{width:6px;height:6px;border-radius:50%;display:block}
 .callbtn{display:inline-flex;align-items:center;gap:6px;background:#059669;color:#fff;padding:8px 14px;border-radius:10px;text-decoration:none;font-weight:600;margin:4px 0}
+
+.brand-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.swatch{width:28px;height:28px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.swatch.sel{box-shadow:0 0 0 2px var(--brand)}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 </head>
@@ -400,7 +404,7 @@ const onLeave=(uid,d)=>(data.leaves||[]).some(l=>l.uid===uid&&l.status==='Approv
 const notSetUp='<div class="pad"><p>This feature is not set up yet. The admin needs to add the new Firestore rules.</p></div>';
 
 let lang='';try{lang=localStorage.lang||''}catch{}
-const UR=Object.fromEntries(`Exam results=امتحانی نتائج|Timetable=ٹائم ٹیبل|Saved posts=محفوظ پوسٹس|Quiz polls=کوئز|Calendar=کیلنڈر|Study timer=مطالعہ ٹائمر|Log out=لاگ آؤٹ|Log in=لاگ ان|Change password=پاس ورڈ تبدیل کریں|Change text size=حروف کا سائز|Leave applications=چھٹی کی درخواستیں|My to-do list=میرے کام|Admin panel=ایڈمن پینل|Pick a random student=کوئی ایک طالب علم چنیں|Student records=طلبہ کا ریکارڈ|Exam date sheet=امتحانی ڈیٹ شیٹ|Take attendance=حاضری لگائیں|Attendance=حاضری|Monthly report=ماہانہ رپورٹ|Present=حاضر|Late=دیر سے|Absent=غیر حاضر|Notices=اعلانات|New homework=نیا ہوم ورک|Publish notice=اعلان شائع کریں|Share=بھیجیں|Comments=تبصرے|Post=پوسٹ|Mark done=مکمل کریں|Done=مکمل|Due today=آج جمع کرانا ہے|Due tomorrow=کل جمع کرانا ہے|Past due=تاریخ گزر گئی|Approve=منظور کریں|Reject=مسترد کریں|Pending=زیر غور|Approved=منظور|Rejected=مسترد|Send application=درخواست بھیجیں|Students=طلبہ|Teachers=اساتذہ|To do=باقی کام|Due this week=اس ہفتے|Save changes=تبدیلیاں محفوظ کریں|Save result=نتیجہ محفوظ کریں|Back=واپس|All=سب|Science=سائنس|Maths=ریاضی|English=انگریزی|Sindhi=سندھی|Urdu=اردو|Islamiat=اسلامیات|Computer=کمپیوٹر|Libraries=لائبریری|Events=تقریبات|SST=معاشرتی علوم|Search homework=ہوم ورک تلاش کریں|Add a comment=تبصرہ لکھیں|Reason=وجہ|Home=ہوم|Copies=کاپیاں|New=نیا|Profile=پروفائل|Gallery=گیلری|Fair Work copies=فیئر ورک کاپیاں|School calendar=اسکول کیلنڈر|Comments are locked.=تبصرے بند ہیں۔|Urgent=فوری|Exam=امتحان|Holiday=چھٹی|Title=عنوان|Message=پیغام|Email=ای میل|Password=پاس ورڈ|Full name=پورا نام|Forgot password?=پاس ورڈ بھول گئے؟|Continue with Google=گوگل سے جاری رکھیں|Register=رجسٹر کریں|Create an account=اکاؤنٹ بنائیں|No posts here yet.=ابھی کوئی پوسٹ نہیں۔|No notices yet.=ابھی کوئی اعلان نہیں۔|No results yet.=ابھی کوئی نتیجہ نہیں۔|Submit work=کام جمع کرائیں|Submissions=جمع شدہ کام|Submit=جمع کرائیں|Remarks=رائے|Save remarks=رائے محفوظ کریں|Teacher attendance=اساتذہ کی حاضری|Suggestion box=تجاویز|Library=لائبریری|Lend book=کتاب جاری کریں|Book name=کتاب کا نام|Mark returned=واپسی درج کریں|Choose student=طالب علم چنیں|Choose class=کلاس چنیں|Add paper=پرچہ شامل کریں|Attendance certificate=حاضری سرٹیفکیٹ|Achievement certificate=کامیابی سرٹیفکیٹ|Report card=رپورٹ کارڈ|Save all marks=تمام نمبر محفوظ کریں|Total marks=کل نمبر|Marks=نمبر|Merit list=میرٹ لسٹ|Results=نتائج|Share report=رپورٹ بھیجیں|Mark the rest present=باقی سب حاضر|Share absent list=غیر حاضر فہرست بھیجیں|Delete=حذف کریں|Delete notice=اعلان حذف کریں|Remove photo=تصویر ہٹائیں|Add photo=تصویر لگائیں|Send=بھیجیں|Messages=پیغامات|School gallery=اسکول گیلری|Add to gallery=گیلری میں شامل کریں|Caption=تصویر کا عنوان|Write a message=پیغام لکھیں|Print register=رجسٹر پرنٹ کریں|Diary and behaviour=ڈائری اور رویہ|Syllabus=نصاب|Parent-teacher meetings=والدین اور اساتذہ کی ملاقات|Substitutions=متبادل پیریڈ|Praise=شاباش|Concern=تشویش|Note=نوٹ|Write the note=نوٹ لکھیں|Save note=نوٹ محفوظ کریں|Seen by parent=والدین نے دیکھ لیا|Not seen by parent yet=والدین نے ابھی نہیں دیکھا|I have seen this=میں نے دیکھ لیا|No notes yet.=ابھی کوئی نوٹ نہیں۔|Chapter name=باب کا نام|Add chapter=باب شامل کریں|done=مکمل|not done=نامکمل|Mark not done=نامکمل کریں|No chapters added yet.=ابھی کوئی باب نہیں۔|Add time slot=وقت شامل کریں|Free=خالی|Booked by you=آپ نے بک کیا|Booked for=بک برائے|Booked=بک ہو چکا|Book this time=یہ وقت بک کریں|Cancel booking=بکنگ منسوخ کریں|No time slots yet.=ابھی کوئی وقت نہیں۔|Period=پیریڈ|Substitute teacher=متبادل استاد|Assign period=پیریڈ دیں|No substitutions.=کوئی متبادل پیریڈ نہیں۔|You were marked absent today.=آج آپ کی غیر حاضری لگی ہے۔|was marked absent today.=کی آج غیر حاضری لگی ہے۔|Saved=محفوظ ہو گیا|This feature is not set up yet. The admin needs to add the new Firestore rules.=یہ سہولت ابھی تیار نہیں۔ ایڈمن نئے Firestore قواعد شامل کرے۔|Admission form=داخلہ فارم|Admissions=داخلے|Child's name=بچے کا نام|Date of birth=تاریخ پیدائش|Boy=لڑکا|Girl=لڑکی|Parent or guardian name=والد یا سرپرست کا نام|Phone number=فون نمبر|Home address=گھر کا پتہ|Class applying for=کس جماعت میں داخلہ|Previous school (optional)=پچھلا اسکول (اختیاری)|Send form=فارم بھیجیں|Your application is waiting for the admin.=آپ کی درخواست ایڈمن کے پاس زیر غور ہے۔|Your application was not accepted. You can correct it and send it again.=درخواست منظور نہیں ہوئی۔ درست کر کے دوبارہ بھیجیں۔|Applying for admission? Fill in this form.=داخلے کے لیے یہ فارم بھریں۔|Waiting for admin approval=ایڈمن کی منظوری کا انتظار|Sign out=سائن آؤٹ|Approve and assign class=منظور کر کے کلاس دیں|No applications yet.=ابھی کوئی درخواست نہیں۔|Choose a class first=پہلے کلاس چنیں|This account is already approved=یہ اکاؤنٹ پہلے ہی منظور ہے|Exam seating plan=امتحانی نشستوں کا نقشہ|Exam name=امتحان کا نام|Rooms, one per line: name, seats=کمرے، ہر سطر میں: نام، نشستیں|Make seating plan=نقشہ بنائیں|Print=پرنٹ کریں|Room=کمرہ|Seat=نشست|Name=نام|Class=جماعت|Choose at least one class=کم از کم ایک کلاس چنیں|Write rooms like: Room 1, 30=کمرے ایسے لکھیں: Room 1, 30|Not enough seats=نشستیں کم ہیں|Class list=کلاس کی فہرست|Lost and found=گمشدہ اشیاء|What did you find?=آپ کو کیا ملا؟|Where was it found?=کہاں سے ملا؟|Post item=شائع کریں|This is mine=یہ میرا ہے|Claimed by=دعویدار|Returned=واپس کر دیا|Mark as returned=واپسی درج کریں|Not the owner=یہ مالک نہیں|Take it from the school office.=دفتر سے وصول کریں۔|Nothing posted yet.=ابھی کچھ نہیں۔|Data backup=ڈیٹا بیک اپ|No students to show.=کوئی طالب علم نہیں۔|All accounts=تمام اکاؤنٹ`.split('|').map(x=>x.split('=')));
+const UR=Object.fromEntries(`Exam results=امتحانی نتائج|Timetable=ٹائم ٹیبل|Saved posts=محفوظ پوسٹس|Quiz polls=کوئز|Calendar=کیلنڈر|Study timer=مطالعہ ٹائمر|Log out=لاگ آؤٹ|Log in=لاگ ان|Change password=پاس ورڈ تبدیل کریں|Change text size=حروف کا سائز|Leave applications=چھٹی کی درخواستیں|My to-do list=میرے کام|Admin panel=ایڈمن پینل|Pick a random student=کوئی ایک طالب علم چنیں|Student records=طلبہ کا ریکارڈ|Exam date sheet=امتحانی ڈیٹ شیٹ|Take attendance=حاضری لگائیں|Attendance=حاضری|Monthly report=ماہانہ رپورٹ|Present=حاضر|Late=دیر سے|Absent=غیر حاضر|Notices=اعلانات|New homework=نیا ہوم ورک|Publish notice=اعلان شائع کریں|Share=بھیجیں|Comments=تبصرے|Post=پوسٹ|Mark done=مکمل کریں|Done=مکمل|Due today=آج جمع کرانا ہے|Due tomorrow=کل جمع کرانا ہے|Past due=تاریخ گزر گئی|Approve=منظور کریں|Reject=مسترد کریں|Pending=زیر غور|Approved=منظور|Rejected=مسترد|Send application=درخواست بھیجیں|Students=طلبہ|Teachers=اساتذہ|To do=باقی کام|Due this week=اس ہفتے|Save changes=تبدیلیاں محفوظ کریں|Save result=نتیجہ محفوظ کریں|Back=واپس|All=سب|Science=سائنس|Maths=ریاضی|English=انگریزی|Sindhi=سندھی|Urdu=اردو|Islamiat=اسلامیات|Computer=کمپیوٹر|Libraries=لائبریری|Events=تقریبات|SST=معاشرتی علوم|Search homework=ہوم ورک تلاش کریں|Add a comment=تبصرہ لکھیں|Reason=وجہ|Home=ہوم|Copies=کاپیاں|New=نیا|Profile=پروفائل|Gallery=گیلری|Fair Work copies=فیئر ورک کاپیاں|School calendar=اسکول کیلنڈر|Comments are locked.=تبصرے بند ہیں۔|Urgent=فوری|Exam=امتحان|Holiday=چھٹی|Title=عنوان|Message=پیغام|Email=ای میل|Password=پاس ورڈ|Full name=پورا نام|Forgot password?=پاس ورڈ بھول گئے؟|Continue with Google=گوگل سے جاری رکھیں|Register=رجسٹر کریں|Create an account=اکاؤنٹ بنائیں|No posts here yet.=ابھی کوئی پوسٹ نہیں۔|No notices yet.=ابھی کوئی اعلان نہیں۔|No results yet.=ابھی کوئی نتیجہ نہیں۔|Submit work=کام جمع کرائیں|Submissions=جمع شدہ کام|Submit=جمع کرائیں|Remarks=رائے|Save remarks=رائے محفوظ کریں|Teacher attendance=اساتذہ کی حاضری|Suggestion box=تجاویز|Library=لائبریری|Lend book=کتاب جاری کریں|Book name=کتاب کا نام|Mark returned=واپسی درج کریں|Choose student=طالب علم چنیں|Choose class=کلاس چنیں|Add paper=پرچہ شامل کریں|Attendance certificate=حاضری سرٹیفکیٹ|Achievement certificate=کامیابی سرٹیفکیٹ|Report card=رپورٹ کارڈ|Save all marks=تمام نمبر محفوظ کریں|Total marks=کل نمبر|Marks=نمبر|Merit list=میرٹ لسٹ|Results=نتائج|Share report=رپورٹ بھیجیں|Mark the rest present=باقی سب حاضر|Share absent list=غیر حاضر فہرست بھیجیں|Delete=حذف کریں|Delete notice=اعلان حذف کریں|Remove photo=تصویر ہٹائیں|Add photo=تصویر لگائیں|Send=بھیجیں|Messages=پیغامات|School gallery=اسکول گیلری|Add to gallery=گیلری میں شامل کریں|Caption=تصویر کا عنوان|Write a message=پیغام لکھیں|Print register=رجسٹر پرنٹ کریں|Diary and behaviour=ڈائری اور رویہ|Syllabus=نصاب|Parent-teacher meetings=والدین اور اساتذہ کی ملاقات|Substitutions=متبادل پیریڈ|Praise=شاباش|Concern=تشویش|Note=نوٹ|Write the note=نوٹ لکھیں|Save note=نوٹ محفوظ کریں|Seen by parent=والدین نے دیکھ لیا|Not seen by parent yet=والدین نے ابھی نہیں دیکھا|I have seen this=میں نے دیکھ لیا|No notes yet.=ابھی کوئی نوٹ نہیں۔|Chapter name=باب کا نام|Add chapter=باب شامل کریں|done=مکمل|not done=نامکمل|Mark not done=نامکمل کریں|No chapters added yet.=ابھی کوئی باب نہیں۔|Add time slot=وقت شامل کریں|Free=خالی|Booked by you=آپ نے بک کیا|Booked for=بک برائے|Booked=بک ہو چکا|Book this time=یہ وقت بک کریں|Cancel booking=بکنگ منسوخ کریں|No time slots yet.=ابھی کوئی وقت نہیں۔|Period=پیریڈ|Substitute teacher=متبادل استاد|Assign period=پیریڈ دیں|No substitutions.=کوئی متبادل پیریڈ نہیں۔|You were marked absent today.=آج آپ کی غیر حاضری لگی ہے۔|was marked absent today.=کی آج غیر حاضری لگی ہے۔|Saved=محفوظ ہو گیا|This feature is not set up yet. The admin needs to add the new Firestore rules.=یہ سہولت ابھی تیار نہیں۔ ایڈمن نئے Firestore قواعد شامل کرے۔|Admission form=داخلہ فارم|Admissions=داخلے|Child's name=بچے کا نام|Date of birth=تاریخ پیدائش|Boy=لڑکا|Girl=لڑکی|Parent or guardian name=والد یا سرپرست کا نام|Phone number=فون نمبر|Home address=گھر کا پتہ|Class applying for=کس جماعت میں داخلہ|Previous school (optional)=پچھلا اسکول (اختیاری)|Send form=فارم بھیجیں|Your application is waiting for the admin.=آپ کی درخواست ایڈمن کے پاس زیر غور ہے۔|Your application was not accepted. You can correct it and send it again.=درخواست منظور نہیں ہوئی۔ درست کر کے دوبارہ بھیجیں۔|Applying for admission? Fill in this form.=داخلے کے لیے یہ فارم بھریں۔|Waiting for admin approval=ایڈمن کی منظوری کا انتظار|Sign out=سائن آؤٹ|Approve and assign class=منظور کر کے کلاس دیں|No applications yet.=ابھی کوئی درخواست نہیں۔|Choose a class first=پہلے کلاس چنیں|This account is already approved=یہ اکاؤنٹ پہلے ہی منظور ہے|Exam seating plan=امتحانی نشستوں کا نقشہ|Exam name=امتحان کا نام|Rooms, one per line: name, seats=کمرے، ہر سطر میں: نام، نشستیں|Make seating plan=نقشہ بنائیں|Print=پرنٹ کریں|Room=کمرہ|Seat=نشست|Name=نام|Class=جماعت|Choose at least one class=کم از کم ایک کلاس چنیں|Write rooms like: Room 1, 30=کمرے ایسے لکھیں: Room 1, 30|Not enough seats=نشستیں کم ہیں|Class list=کلاس کی فہرست|Lost and found=گمشدہ اشیاء|What did you find?=آپ کو کیا ملا؟|Where was it found?=کہاں سے ملا؟|Post item=شائع کریں|This is mine=یہ میرا ہے|Claimed by=دعویدار|Returned=واپس کر دیا|Mark as returned=واپسی درج کریں|Not the owner=یہ مالک نہیں|Take it from the school office.=دفتر سے وصول کریں۔|Nothing posted yet.=ابھی کچھ نہیں۔|Data backup=ڈیٹا بیک اپ|No students to show.=کوئی طالب علم نہیں۔|All accounts=تمام اکاؤنٹ|Admin panel=ایڈمن پینل|New class, e.g. Grade 8-A=نئی جماعت، مثلاً Grade 8-A|Add class=جماعت شامل کریں|Save user=صارف محفوظ کریں|Block user=صارف بلاک کریں|Blocked=بلاک شدہ|Delete user=صارف حذف کریں|Search by name or email=نام یا ای میل سے تلاش کریں|Roll No. (e.g. 12)=رول نمبر (مثلاً 12)|Guardian phone=سرپرست کا فون|Birthday=سالگرہ|Child (for parents)=بچہ (والدین کے لیے)|No class=کوئی جماعت نہیں|Profile picture=پروفائل تصویر|Use my own photo=اپنی تصویر لگائیں|Remove picture=تصویر ہٹائیں|Homework posts=ہوم ورک پوسٹس|Waiting for approval=منظوری کے منتظر|Classes=جماعتیں|Exam, e.g. Mid Term=امتحان، مثلاً Mid Term|Marks obtained=حاصل کردہ نمبر|Print or save as PDF=پرنٹ یا PDF محفوظ کریں|Download results (Excel)=نتائج ڈاؤن لوڈ کریں (Excel)|Download report (Excel)=رپورٹ ڈاؤن لوڈ کریں (Excel)|Share my report card=میرا رپورٹ کارڈ بھیجیں|Subject Insights=مضمون کا جائزہ|Strongest=سب سے مضبوط|Weakest=سب سے کمزور|School branding=اسکول برانڈنگ|School name=اسکول کا نام|School tagline=اسکول کا نعرہ|Save branding=برانڈنگ محفوظ کریں|Reset branding=برانڈنگ ری سیٹ کریں|Export PDF=PDF برآمد کریں|No posts here yet.=ابھی کوئی پوسٹ نہیں۔|No notices yet.=ابھی کوئی اعلان نہیں۔|Mark done=مکمل کریں|Done=مکمل|Post=پوسٹ|Share=بھیجیں|Back=واپس`.split('|').map(x=>x.split('=')));
 function urdu(){const on=lang==='ur';document.documentElement.dir=on?'rtl':'ltr';if(!on)return;
   const w=document.createTreeWalker(app,NodeFilter.SHOW_TEXT);let n;
   while(n=w.nextNode()){const k=n.nodeValue.trim();if(UR[k]&&!n.parentElement.closest('[dir=auto]'))n.nodeValue=n.nodeValue.replace(k,UR[k])}
@@ -866,6 +870,112 @@ app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Ob
     if(f.id==='seatf')makePlan();
     if(f.id==='lostf'){if(!pics.lost)return toast(T('Add a photo first'));await F.addDoc(F.collection(db,'lostfound'),{...v,img:pics.lost,uid:me.id,by:me.name,status:'Open',claimUid:'',claimName:'',at});pics.lost='';f.reset();app.querySelector('#lostf')?.reset();render();toast(T('Saved'))}
   }catch(err){fail(err)}});
+
+
+// --- UI Polish: Custom School Branding, Exportable PDFs & Extended Urdu Labels ---
+const BRAND_KEY='aps_brand_v1';
+const PRESETS=[
+  ['Royal Blue','#2563eb','linear-gradient(45deg,#1e3a8a,#2563eb,#0ea5e9,#22d3ee)'],
+  ['Emerald','#059669','linear-gradient(45deg,#064e3b,#059669,#10b981,#34d399)'],
+  ['Crimson','#dc2626','linear-gradient(45deg,#7f1d1d,#dc2626,#f97316,#fbbf24)'],
+  ['Indigo','#4f46e5','linear-gradient(45deg,#312e81,#4f46e5,#7c3aed,#c084fc)']
+];
+function getBrand(){
+  try{const raw=localStorage.getItem(BRAND_KEY);if(raw)return JSON.parse(raw)}catch{}
+  return {name:'APS KOTDIJI',tagline:'',color:'#2563eb',grad:'linear-gradient(45deg,#1e3a8a,#2563eb,#0ea5e9,#22d3ee)'};
+}
+function applyBrand(){
+  const b=getBrand();
+  document.title=b.name||'APS KOTDIJI';
+  document.documentElement.style.setProperty('--brand',b.color||'#2563eb');
+  if(b.grad)document.documentElement.style.setProperty('--g',b.grad);
+  document.querySelectorAll('.logo').forEach(el=>{el.textContent=b.name||'APS KOTDIJI'});
+}
+applyBrand();
+
+function exportPrintPDF(title,html){
+  const b=getBrand();
+  const box=document.getElementById('print');
+  box.innerHTML=`<div style="border-bottom:2px solid ${esc(b.color||'#2563eb')};padding-bottom:8px;margin-bottom:12px">
+    <h1 style="margin:0">${esc(b.name||'APS KOTDIJI')}</h1>
+    ${b.tagline?`<small>${esc(b.tagline)}</small>`:''}
+    <h2 style="margin:6px 0 0">${esc(title)}</h2>
+    <small>Generated: ${esc(day)}</small>
+  </div>${html}`;
+  print();
+}
+
+const origPrintCard=typeof printCard==='function'?printCard:null;
+window.printCard=function(uid){
+  const all=shownResults().filter(r=>r.uid===uid),u=uid===me.id?me:data.users?.find(x=>x.id===uid);
+  if(!all.length)return toast('No results to print');
+  const name=u?.name||'Student',cls=className(u?.classId||'');
+  const body=`<p dir="auto"><b>${esc(name)}</b>${cls?', '+esc(cls):''}</p>`+
+    [...new Set(all.map(r=>r.exam))].map(x=>{
+      const a=all.filter(r=>r.exam===x),p=pct(a);
+      return `<h3 dir="auto">${esc(x)}</h3><table><tr><th>Subject</th><th>Marks</th><th>Grade</th></tr>`+
+        a.map(r=>`<tr><td>${esc(r.subject)}</td><td>${esc(r.marks)}/${esc(r.total)}</td><td>${grade(pct([r]))}</td></tr>`).join('')+
+        `<tr><th>Total</th><th>${p}%</th><th>${grade(p)}</th></tr></table>`;
+    }).join('')+(remarkOf(uid)?`<p dir="auto"><b>Teacher remarks:</b> ${esc(remarkOf(uid))}</p>`:'');
+  exportPrintPDF('Report Card',body);
+};
+
+// Inject Branding card into Admin view + PDF export buttons on Monthly & Results
+const _origAdminView=views.admin;
+views.admin=function(){
+  const b=getBrand();
+  const brandCard=`<form id="brandf" class="card"><b>${T('School branding')}</b>
+    <input name="name" placeholder="${T('School name')}" value="${esc(b.name||'')}" dir="auto" required>
+    <input name="tagline" placeholder="${T('School tagline')}" value="${esc(b.tagline||'')}" dir="auto">
+    <div class="brand-bar">${PRESETS.map(([label,hex,grad])=>`<button type="button" class="swatch ${b.color===hex?'sel':''}" style="background:${grad}" title="${label}" data-act="bpreset" data-id="${hex}|${encodeURIComponent(grad)}"></button>`).join('')}
+    <input type="color" name="color" value="${esc(b.color||'#2563eb')}" style="width:48px;height:34px;padding:2px"></div>
+    <div class="row"><button>${T('Save branding')}</button><button type="button" class="alt" data-act="breset">${T('Reset branding')}</button></div>
+  </form>`;
+  return _origAdminView().replace('<h2>Admin panel</h2>','<h2>Admin panel</h2>'+brandCard);
+};
+
+const _origMonthlyView=views.monthly;
+views.monthly=function(){
+  const base=_origMonthlyView();
+  if(!(data.rep?.length))return base;
+  return base+`<div class="pad" style="padding-top:0"><button class="alt" data-act="pdfatt">${T('Export PDF')} (${esc(repMonth)})</button></div>`;
+};
+
+app.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-act]');if(!btn)return;
+  const {act,id}=btn.dataset;
+  if(act==='bpreset'){
+    const [hex,enc]=id.split('|'),grad=decodeURIComponent(enc||'');
+    const cur=getBrand();
+    cur.color=hex;cur.grad=grad;
+    try{localStorage.setItem(BRAND_KEY,JSON.stringify(cur))}catch{}
+    applyBrand();render();toast(T('Saved'));
+  }
+  if(act==='breset'){
+    try{localStorage.removeItem(BRAND_KEY)}catch{}
+    document.documentElement.style.removeProperty('--brand');
+    document.documentElement.style.removeProperty('--g');
+    applyBrand();render();toast(T('Reset branding'));
+  }
+  if(act==='pdfatt'){
+    const rows=(data.rep||[]).map(r=>`<tr><td dir="auto">${esc(r.name)}</td><td>${r.p}</td><td>${r.l}</td><td>${r.x}</td><td>${esc(r.pct)}</td></tr>`).join('');
+    exportPrintPDF('Monthly Attendance — '+repMonth,`<table><tr><th>Student</th><th>P</th><th>L</th><th>A</th><th>%</th></tr>${rows}</table>`);
+  }
+});
+
+app.addEventListener('submit',e=>{
+  if(e.target.id!=='brandf')return;
+  e.preventDefault();
+  const v=Object.fromEntries(new FormData(e.target));
+  const cur=getBrand();
+  const next={name:(v.name||'APS KOTDIJI').trim(),tagline:(v.tagline||'').trim(),color:v.color||'#2563eb',grad:cur.grad||''};
+  try{localStorage.setItem(BRAND_KEY,JSON.stringify(next))}catch{}
+  applyBrand();render();toast(T('Saved'));
+});
+
+const _origRender=render;
+render=function(){_origRender();applyBrand()};
+
 </script>
 </body>
 </html>
