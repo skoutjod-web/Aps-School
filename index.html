@@ -199,6 +199,8 @@ const badge=c=>CATS[c]?`<span class="badge" style="background:${CATS[c][1]}"><i 
 
 let me,tab='home',filter='All',open=null,newName='',data={},subs=[],csub,meSub;
 const staff=()=>me.role==='admin'||me.role==='teacher';
+// remember the old role on the user record, and drop any old block timer
+function blockPatch(id){const m=loadModMeta();delete m[id];saveModMeta(m);return{role:'disabled',prevRole:data.users.find(u=>u.id===id)?.role||'student'}}
 const ERRORS={'auth/invalid-credential':'Wrong email or password. New here? Create an account.','auth/email-already-in-use':'This email already has an account. Log in instead.','auth/weak-password':'Use at least 6 characters.','auth/network-request-failed':'No internet connection.','auth/too-many-requests':'Too many tries. Wait a few minutes.','permission-denied':'You do not have permission to do that.'};
 const fail=e=>{e={message:ERRORS[e.code]||e.message};document.getElementById('splash')?splashFail(e.message):toast(e.message)};
 const stop=()=>{subs.forEach(u=>u());subs=[];csub?.();open=null;data={};rsubs.clear()};
@@ -215,7 +217,7 @@ A.onAuthStateChanged(auth,user=>{
     if(!s.exists()){if(!s.metadata.fromCache)F.setDoc(ref,{name:newName||user.displayName||user.email,email:user.email,role:'pending',classId:''}).catch(fail);return}
     stop();me={id:user.uid,...s.data()};
     if(me.role==='parent'){tab='parent';F.onSnapshot&&subs.push(F.onSnapshot(F.query(F.collection(db,'remarks'),F.where('uid','==',me.childId||'-')),q=>{data.remarks=q.docs.map(d=>d.data());render()},()=>{}));const c=n=>F.collection(db,n),mine=n=>F.query(c(n),F.where('uid','==',me.childId||'-'));
-      watch('classes',c('classes'));watch('myatt',mine('attendance'));watch('results',mine('results'));watch('notices',F.query(c('notices'),F.where('audience','in',['all',me.classId||'all'])));return}
+      watch('classes',c('classes'));watch('diary',mine('diary'));watch('myatt',mine('attendance'));watch('results',mine('results'));watch('notices',F.query(c('notices'),F.where('audience','in',['all',me.classId||'all'])));return}
     if(!['admin','teacher','student'].includes(me.role)){
       if(me.role==='pending')return applyStart();
       app.innerHTML=`<h1>${me.role==='disabled'?'Account deactivated':'Waiting for admin approval'}</h1><p>Please contact your school admin.</p><button data-act="out">Sign out</button>`;return}
@@ -224,6 +226,7 @@ A.onAuthStateChanged(auth,user=>{
     watch('hw',adm?col('homework'):F.query(col('homework'),F.where('classId','==',me.classId)));
     watch('notices',adm?col('notices'):F.query(col('notices'),F.where('audience','in',['all',me.classId||'all',...(staff()?['teachers']:[])])));
     if(adm)watch('users',col('users'));
+    if(adm)subs.push(F.onSnapshot(F.doc(db,'settings','locks'),s=>{data.locks=s.data()?.terms||[];render()},fail));
     if(me.role==='teacher'&&me.classId)watch('users',F.query(col('users'),F.where('classId','==',me.classId)));
     watch('results',adm?col('results'):F.query(col('results'),me.role==='teacher'?F.where('classId','==',me.classId):F.where('uid','==',me.id)));
     const soft=(k,q)=>subs.push(F.onSnapshot(q,s=>{data[k]=s.docs.map(d=>({id:d.id,...d.data()}));delete data[k+'Err'];render()},()=>{data[k+'Err']=true;render()}));
@@ -412,7 +415,7 @@ const tint=(a,b)=>`linear-gradient(135deg,${a},${b})`;
 const MENU={lost:['radar',tint('#06b6d4','#10b981')],admissions:['id-card',tint('#6366f1','#2563eb')],seating:['grid-2x2',tint('#8b5cf6','#4f46e5')],diary:['feather',tint('#f43f5e','#f97316')],syllabus:['git-branch',tint('#14b8a6','#16a34a')],meet:['users-round',tint('#0ea5e9','#4f46e5')],subst:['repeat-2',tint('#7c3aed','#a855f7')],att:['scan-face',tint('#10b981','#059669')],results:['award',tint('#fbbf24','#ea580c')],timetable:['sliders-horizontal',tint('#38bdf8','#1d4ed8')],todo:['list-checks',tint('#60a5fa','#7c3aed')],saved:['pin',tint('#f59e0b','#dc2626')],quiz:['sparkles',tint('#f472b6','#7c3aed')],calendar:['columns-3',tint('#fb7185','#e11d48')],timer:['gauge',tint('#818cf8','#0284c7')],admin:['key-round',tint('#334155','#0f172a')],random:['dices',tint('#a78bfa','#2563eb')],size:['text-aa',tint('#34d399','#0d9488')],pw:['fingerprint',tint('#64748b','#1e293b')],leave:['plane',tint('#4ade80','#15803d')],records:['folder-kanban',tint('#3b82f6','#1d4ed8')],datesheet:['gantt-chart',tint('#e11d48','#7e22ce')],staffatt:['user-check',tint('#22d3ee','#1e40af')],suggest:['lightbulb',tint('#fb923c','#db2777')],library:['library',tint('#a16207','#047857')],messages:['message-square-dashed',tint('#0ea5e9','#0d9488')],gallery:['image',tint('#c084fc','#db2777')],notes:['notebook-pen',tint('#10b981','#1d4ed8')],out:['log-out',tint('#fb7185','#9f1239')]};
 const post=h=>`<article class="card" data-id="${h.id}"><div class="row">${av(h.by)}<span><b dir="auto">${esc(h.by||'Teacher')}</b> <span style="color:var(--brand)">${ico('badge-check')}</span><br><small>${esc(className(h.classId))}, ${ago(h.at)}</small></span>${badge(h.cat)}</div>
 <h3 dir="auto">${esc(h.title)}</h3><p dir="auto">${esc(h.body)}</p>${h.more?.length?`<div class="swipe">${[h.img,...h.more].map(pic).join('')}</div>${dots(h.more.length+1)}`:pic(h.img)}${staff()?noPhoto('homework',h):''}${dueTag(h)}${h.checkin?`<div class="row" style="margin:6px 0"><button class="${has(h,'checkedIn')?'':'alt'}" data-act="checkin" data-id="${h.id}">${has(h,'checkedIn')?'✅ ':'☐ '}${esc(h.checkin)}</button>${staff()?`<small>${cnt(h.checkedIn)}/${kidsOf(h.classId).length}</small>`:''}</div>`:''}${h.kind!=='quiz'?`<button class="alt" data-act="work" data-id="${h.id}">${staff()?'Submissions':'Submit work'}</button>`:''}
-<div class="row"><button class="ic ${has(h,'likes')?'liked':''}" data-act="like" data-id="${h.id}" aria-label="Like">${ico('heart')} ${cnt(h.likes)||''}</button><button class="ic" data-act="open" data-id="${h.id}" aria-label="Comments">${ico('message-circle')}</button><button class="ic" data-act="share" data-id="${h.id}" aria-label="Share">${ico('send')}</button><button class="ic" data-act="save" data-id="${h.id}" aria-label="Save post" style="${savedIds().includes(h.id)?'color:#f09433':''}">${ico('star')}</button>${staff()?`<button class="ic" data-act="pending" data-id="${h.id}"><small>${cnt(h.done)} done</small></button>`:`<span></span><button class="ic" data-act="done" data-id="${h.id}">${ico(has(h,'done')?'bookmark-check':'bookmark')} ${has(h,'done')?'Done':'Mark done'}</button>`}${staff()?`<span></span><button class="ic" data-act="dup" data-id="${h.id}" aria-label="Copy to another class" title="Copy to class">${ico('copy')}</button><button class="ic" data-act="edit" data-id="${h.id}" aria-label="Edit">${ico('pencil')}</button><button class="ic" data-act="remove" data-id="${h.id}" aria-label="Delete homework">${ico('trash-2')}</button>`:''}</div></article>`;
+<div class="row"><button class="ic ${has(h,'likes')?'liked':''}" data-act="like" data-id="${h.id}" aria-label="Like">${ico('heart')} ${cnt(h.likes)||''}</button><button class="ic" data-act="open" data-id="${h.id}" aria-label="Comments">${ico('message-circle')}</button><button class="ic" data-act="share" data-id="${h.id}" aria-label="Share">${ico('send')}</button><button class="ic" data-act="save" data-id="${h.id}" aria-label="Save post" style="${savedIds().includes(h.id)?'color:#f09433':''}">${ico('star')}</button>${staff()?`<button class="ic" data-act="pending" data-id="${h.id}"><small>${cnt(h.done)} done</small></button>`:`<span></span><button class="ic" data-act="done" data-id="${h.id}">${ico(has(h,'done')?'bookmark-check':'bookmark')} ${has(h,'done')?'Done':'Mark done'}</button>`}${me.role==='admin'?`<span></span><button class="ic" data-act="dup" data-id="${h.id}" aria-label="Copy to another class" title="Copy to class">${ico('copy')}</button><button class="ic" data-act="edit" data-id="${h.id}" aria-label="Edit">${ico('pencil')}</button><button class="ic" data-act="remove" data-id="${h.id}" aria-label="Delete homework">${ico('trash-2')}</button>`:''}</div></article>`;
 
 const sendText=text=>navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail);
 const onLeave=(uid,d)=>(data.leaves||[]).some(l=>l.uid===uid&&l.status==='Approved'&&l.from<=d&&l.to>=d);
@@ -674,7 +677,7 @@ app.addEventListener('click',e=>{
   if(act==='done')toggle(id,'done');
   if(act==='dnotice'&&confirm('Delete this notice?'))F.deleteDoc(F.doc(db,'notices',id)).catch(fail);
   if(act==='dclass'&&confirm('Delete this class? Move its students to another class first.'))F.deleteDoc(F.doc(db,'classes',id)).catch(fail);
-  if(act==='buser'&&confirm('Block this user?'))F.updateDoc(F.doc(db,'users',id),{role:'disabled'}).then(()=>toast('User blocked')).catch(fail);
+  if(act==='buser'&&data.users.find(u=>u.id===id)?.role!=='disabled'&&confirm('Block this user?'))F.updateDoc(F.doc(db,'users',id),blockPatch(id)).then(()=>toast('User blocked')).catch(fail);
   if(act==='duser'&&confirm('Delete this user?'))F.deleteDoc(F.doc(db,'users',id)).then(()=>toast('User deleted')).catch(fail);
   if(act==='pw')A.sendPasswordResetEmail(auth,auth.currentUser.email).then(()=>toast('Password link sent to your email')).catch(fail);
   if(act==='pphoto'){ppick.value='';ppick.click()}
@@ -690,7 +693,7 @@ app.addEventListener('click',e=>{
   if(act==='edit'){editId=id;tab='edit';render();scrollTo(0,0)}
   if(act==='savett')F.updateDoc(F.doc(db,'classes',ttClass),{tt:pics.timetable}).then(()=>{pics.timetable='';render();toast('Timetable saved')}).catch(fail);
   if(act==='report'){const text=me.name+' report card\n'+data.results.map(r=>r.exam+' '+r.subject+': '+r.marks+'/'+r.total).join('\n');navigator.share?navigator.share({text}).catch(()=>{}):navigator.clipboard.writeText(text).then(()=>toast('Copied'),fail)}
-  if(act==='card')printCard(id);
+  if(act==='card')window.printCard(id);
   if(act==='nrec')noticeRec();
   if(act==='story'){if(id==='All'&&filter!=='All'){filter='All';render()}else if(storiesOf(id).length)openStory(id);else{filter=id;render()}}
   if(act==='register')register();
@@ -823,9 +826,10 @@ app.addEventListener('submit',async e=>{
     if(f.id==='rem'){const u=data.users.find(x=>x.id===f.dataset.id);await F.setDoc(F.doc(db,'remarks',u.id),{uid:u.id,classId:u.classId,text:v.text,by:me.name});return toast('Remarks saved')}
     if(f.id==='photo'&&!pics.gallery)return toast('Add a photo first');
     if(f.id==='periods'){await F.updateDoc(F.doc(db,'classes',f.dataset.id),v);return toast('Periods saved')}
-    if(!f.classList.contains('user'))f.reset();
+    if(['msg','photo','note','class','hw','notice','comment','result','edit','qb','paper','idea','loan','diaryf','sylf','meetf','substf'].includes(f.id))f.reset();
     if(f.classList.contains('user')){const k=data.users.find(u=>u.id===v.childId);
       if(v.role==='parent'){if(!k)return toast('Choose the parent\'s child');v.classId=k.classId;v.childName=k.name}else v.childId=''}
+    if(f.classList.contains('user')&&v.role==='disabled'&&data.users.find(u=>u.id===f.dataset.id)?.role!=='disabled')Object.assign(v,blockPatch(f.dataset.id));
     if(f.classList.contains('user'))await F.updateDoc(F.doc(db,'users',f.dataset.id),v);
     if(f.id==='result'){await add({...v,classId:data.users.find(u=>u.id===v.uid).classId,at},'results');toast('Result saved')}
     if(f.id==='edit'){await F.updateDoc(F.doc(db,'homework',f.dataset.id),v);tab='home';render();toast('Saved')}
@@ -930,13 +934,11 @@ function parentDigestCard(childId){
   const att=(data.myatt||[]);
   const monthAtt=att.filter(a=>a.date&&a.date.startsWith(day.slice(0,7)));
   const attPct=monthAtt.length?Math.round(monthAtt.filter(a=>a.status!=='Absent').length/monthAtt.length*100)+'%':'–';
-  const hwAll=hwOnly();
-  const hwDone=hwAll.filter(h=>has(h,'done')).length;
   const upcomingExams=(data.notices||[]).filter(n=>n.exam&&n.exam>=day).sort((a,b)=>a.exam.localeCompare(b.exam)).slice(0,2);
   const unreadNotes=(data.diary||[]).filter(d=>!d.ack).length;
   return `<div class="card" style="border-left:4px solid var(--brand)">
     <b>Weekly Digest</b><br>
-    <small>Attendance: <b>${attPct}</b> · Homework: <b>${hwDone}/${hwAll.length}</b> · Unread notes: <b>${unreadNotes}</b></small>
+    <small>Attendance: <b>${attPct}</b> · Unread notes: <b>${unreadNotes}</b></small>
     ${upcomingExams.length?`<br><small>Upcoming: ${upcomingExams.map(e=>`${esc(e.title)} (${esc(e.exam)})`).join(', ')}</small>`:''}
   </div>`;
 }
@@ -1003,7 +1005,7 @@ app.addEventListener('click',e=>{
     meta.consents[cur.id+'_'+slipId]={choice,at:new Date().toLocaleString()};
     saveParentMeta(meta);
     if(db&&F?.setDoc){
-      F.setDoc(F.doc(db,'consents',cur.id+'_'+slipId),{uid:me.id,childId:cur.id,slipId,choice,at:F.serverTimestamp()}).catch(()=>{});
+      F.setDoc(F.doc(db,'consents',cur.id+'_'+slipId),{uid:me.id,childId:cur.id,slipId,choice,at:F.serverTimestamp()}).catch(fail);
     }
     render();
     toast('Consent recorded: '+choice);
@@ -1020,7 +1022,7 @@ app.addEventListener('submit',e=>{
   meta.absNotes[cur.id+'_'+day]={reason:(v.reason||'').trim(),file:(v.file||'').trim(),at:new Date().toLocaleString()};
   saveParentMeta(meta);
   if(db&&F?.setDoc){
-    F.setDoc(F.doc(db,'absence_notes',cur.id+'_'+day),{uid:me.id,childId:cur.id,date:day,reason:v.reason.trim(),file:(v.file||'').trim(),at:F.serverTimestamp()}).catch(()=>{});
+    F.setDoc(F.doc(db,'absence_notes',cur.id+'_'+day),{uid:me.id,childId:cur.id,date:day,reason:v.reason.trim(),file:(v.file||'').trim(),at:F.serverTimestamp()}).catch(fail);
   }
   render();
   toast('Absence note saved');
@@ -1229,7 +1231,7 @@ function adminCoverageCard(){
 function adminTermLockCard(){
   const m=getAdminMeta();
   const exams=[...new Set((data.results||[]).map(r=>r.exam).filter(Boolean))];
-  const locked=new Set(m.lockedTerms||[]);
+  const locked=new Set(data.locks||[]);
   return `<div class="card">
     <b>Exam Term Locks</b>
     <form id="alockf" class="row" style="margin-top:6px">
@@ -1280,14 +1282,13 @@ app.addEventListener('click',async e=>{
     const uids=[...(form?.querySelectorAll('input[name=uid]:checked')||[])].map(x=>x.value);
     if(!uids.length)return toast('Select at least one pending user');
     try{
-      await Promise.all(uids.map(uid=>F.updateDoc(F.doc(db,'users',uid),{role:'disabled'})));
+      await Promise.all(uids.map(uid=>F.updateDoc(F.doc(db,'users',uid),blockPatch(uid))));
       logAdminAction('Bulk reject',`${uids.length} user(s)`);
       render();toast(`Rejected ${uids.length} user(s)`);
     }catch(err){fail(err)}
   }
   if(act==='aunlock'){
-    m.lockedTerms=(m.lockedTerms||[]).filter(x=>x!==id);
-    saveAdminMeta(m);
+    F.setDoc(F.doc(db,'settings','locks'),{terms:F.arrayRemove(id)},{merge:true}).catch(fail);
     logAdminAction('Unlock term',id);
     render();toast('Unlocked '+id);
   }
@@ -1341,11 +1342,8 @@ app.addEventListener('submit',async e=>{
     e.preventDefault();
     const exam=(new FormData(e.target).get('exam')||'').trim();
     if(!exam)return;
-    const m=getAdminMeta();
-    m.lockedTerms=m.lockedTerms||[];
-    if(m.lockedTerms.includes(exam))m.lockedTerms=m.lockedTerms.filter(x=>x!==exam);
-    else m.lockedTerms.push(exam);
-    saveAdminMeta(m);
+    const op=(data.locks||[]).includes(exam)?F.arrayRemove:F.arrayUnion;
+    F.setDoc(F.doc(db,'settings','locks'),{terms:op(exam)},{merge:true}).catch(fail);
     logAdminAction('Toggle term lock',exam);
     e.target.reset();render();toast('Updated lock for '+exam);
   }
@@ -1428,13 +1426,13 @@ app.addEventListener('click',e=>{
     const cur=getBrand();
     cur.color=hex;cur.grad=grad;
     try{localStorage.setItem(BRAND_KEY,JSON.stringify(cur))}catch{}
-    applyBrand();render();toast(T('Saved'));
+    applyBrand();document.getElementById('brandf')?.remove();render();toast(T('Saved'));
   }
   if(act==='breset'){
     try{localStorage.removeItem(BRAND_KEY)}catch{}
     document.documentElement.style.removeProperty('--brand');
     document.documentElement.style.removeProperty('--g');
-    applyBrand();render();toast(T('Reset branding'));
+    applyBrand();document.getElementById('brandf')?.remove();render();toast(T('Reset branding'));
   }
   if(act==='pdfatt'){
     const rows=(data.rep||[]).map(r=>`<tr><td dir="auto">${esc(r.name)}</td><td>${r.p}</td><td>${r.l}</td><td>${r.x}</td><td>${esc(r.pct)}</td></tr>`).join('');
@@ -1521,8 +1519,7 @@ function syncBlockedUsersWithMod() {
         uid: u.id,
         name: u.name || '',
         email: u.email || '',
-        previousRole: 'student',
-        previousClassId: u.classId || '',
+        previousRole: u.prevRole || 'student',
         scope: 'full',
         duration: 'permanent',
         expiresAt: 0,
@@ -1560,9 +1557,8 @@ async function checkExpiredBlocks() {
   if (!expired.length) return;
   for (const u of expired) {
     const entry = meta[u.id] || {};
-    const restoreRole = entry.previousRole && entry.previousRole !== 'disabled' ? entry.previousRole : 'student';
+    const restoreRole = u.prevRole || entry.previousRole || 'student';
     const patch = { role: restoreRole };
-    if (entry.previousClassId !== undefined) patch.classId = entry.previousClassId;
     try {
       await F.updateDoc(F.doc(db, 'users', u.id), patch);
       delete meta[u.id];
@@ -1668,7 +1664,7 @@ function renderModDrawer() {
   const exp = modExpiryMs(meta);
   return `<div id="mod-drawer" class="mod-drawer up">
     <div class="row"><span><b>Moderation Drawer</b> — <span dir="auto">${esc(u.name || u.email)}</span></span><button type="button" class="ic" data-act="mod_close_drawer" aria-label="Close">${ico('x')}</button></div>
-    <form id="mod-drawer-form" data-uid="${esc(u.id)}">
+    <form id="mod-drawer-form" data-id="${esc(u.id)}" data-uid="${esc(u.id)}">
       <label>Block scope
         <select name="scope">
           ${Object.entries(MOD_SCOPES).map(([k,v])=>`<option value="${k}" ${(meta.scope||'full')===k?'selected':''}>${esc(v)}</option>`).join('')}
@@ -1726,7 +1722,7 @@ app.addEventListener('change', e => {
   }
 });
 
-app.addEventListener('click', async e => {
+document.addEventListener('click', async e => {
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const { act, id } = btn.dataset;
@@ -1806,7 +1802,7 @@ app.addEventListener('click', async e => {
     const meta = loadModMeta();
     const u = (data.users || []).find(x => x.id === id);
     const prevMeta = meta[id] ? { ...meta[id] } : null;
-    const restoreRole = prevMeta?.previousRole && prevMeta.previousRole !== 'disabled' ? prevMeta.previousRole : 'student';
+    const restoreRole = u?.prevRole || prevMeta?.previousRole || 'student';
     try {
       await F.updateDoc(F.doc(db, 'users', id), { role: restoreRole });
       delete meta[id];
@@ -1825,7 +1821,7 @@ app.addEventListener('click', async e => {
       for (const uid of uids) {
         const u = (data.users || []).find(x => x.id === uid);
         const prevMeta = meta[uid] ? { ...meta[uid] } : null;
-        const restoreRole = prevMeta?.previousRole && prevMeta.previousRole !== 'disabled' ? prevMeta.previousRole : 'student';
+        const restoreRole = u?.prevRole || prevMeta?.previousRole || 'student';
         snapshot.push({ uid, user: { ...(u || {}), role: 'disabled' }, meta: prevMeta });
         await F.updateDoc(F.doc(db, 'users', uid), { role: restoreRole });
         delete meta[uid];
