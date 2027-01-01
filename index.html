@@ -876,6 +876,145 @@ app.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Ob
   }catch(err){fail(err)}});
 
 
+
+// --- Parent Features: Multi-Child Switcher, Consent Slips, Absence Notes & Weekly Digest ---
+const PARENT_META_KEY = 'aps_parent_meta_v1';
+function getParentMeta(){
+  try{const r=localStorage.getItem(PARENT_META_KEY);if(r)return JSON.parse(r)}catch{}
+  return {activeChildId:'',absNotes:{},consents:{}};
+}
+function saveParentMeta(m){
+  try{localStorage.setItem(PARENT_META_KEY,JSON.stringify(m))}catch{}
+}
+function parentChildren(){
+  const kids=(data.users||[]).filter(u=>u.role==='student');
+  const linked=[];
+  if(me?.childId){
+    const k=kids.find(x=>x.id===me.childId);
+    if(k)linked.push({id:k.id,name:k.name,classId:k.classId});
+    else linked.push({id:me.childId,name:me.childName||'Linked child',classId:me.classId||''});
+  }
+  if(Array.isArray(me?.children)){
+    me.children.forEach(c=>{
+      if(c&&c.id&&!linked.some(x=>x.id===c.id))linked.push({id:c.id,name:c.name||'Child',classId:c.classId||''});
+    });
+  }
+  if(Array.isArray(me?.childIds)){
+    me.childIds.forEach(id=>{
+      if(id&&!linked.some(x=>x.id===id)){
+        const k=kids.find(x=>x.id===id);
+        linked.push({id,name:k?.name||'Child',classId:k?.classId||''});
+      }
+    });
+  }
+  return linked;
+}
+function activeParentChild(){
+  const kids=parentChildren();
+  const meta=getParentMeta();
+  if(!kids.length)return {id:me?.childId||'',name:me?.childName||'No child linked yet',classId:me?.classId||''};
+  return kids.find(k=>k.id===meta.activeChildId)||kids[0];
+}
+function parentDigestCard(childId){
+  const att=(data.myatt||[]);
+  const monthAtt=att.filter(a=>a.date&&a.date.startsWith(day.slice(0,7)));
+  const attPct=monthAtt.length?Math.round(monthAtt.filter(a=>a.status!=='Absent').length/monthAtt.length*100)+'%':'–';
+  const hwAll=hwOnly();
+  const hwDone=hwAll.filter(h=>has(h,'done')).length;
+  const upcomingExams=(data.notices||[]).filter(n=>n.exam&&n.exam>=day).sort((a,b)=>a.exam.localeCompare(b.exam)).slice(0,2);
+  const unreadNotes=(data.diary||[]).filter(d=>!d.ack).length;
+  return `<div class="card" style="border-left:4px solid var(--brand)">
+    <b>Weekly Digest</b><br>
+    <small>Attendance: <b>${attPct}</b> · Homework: <b>${hwDone}/${hwAll.length}</b> · Unread notes: <b>${unreadNotes}</b></small>
+    ${upcomingExams.length?`<br><small>Upcoming: ${upcomingExams.map(e=>`${esc(e.title)} (${esc(e.exam)})`).join(', ')}</small>`:''}
+  </div>`;
+}
+function parentConsentCard(childId){
+  const meta=getParentMeta();
+  const slips=(data.notices||[]).filter(n=>n.tag==='Events'||/trip|consent|permission|slip/i.test(n.title+' '+(n.body||''))).slice(0,3);
+  const defaults=[
+    {id:'slip_trip',title:'Educational Field Trip Consent',due:day},
+    {id:'slip_media',title:'School Newsletter & Gallery Photo Permission',due:day}
+  ];
+  const items=slips.length?slips.map(s=>({id:'n_'+s.id,title:s.title,due:s.exam||''})):defaults;
+  return `<div class="card"><b>Consent & Permission Slips</b>
+    ${items.map(it=>{
+      const key=childId+'_'+it.id;
+      const rec=meta.consents?.[key];
+      return `<div class="row" style="margin-top:6px">
+        <span><b dir="auto">${esc(it.title)}</b>${it.due?`<br><small>${esc(it.due)}</small>`:''}${rec?`<br><small style="color:#059669">${esc(rec.choice)} · ${esc(rec.at)}</small>`:''}</span>
+        <button type="button" class="${rec?.choice==='Approved'?'':'alt'}" style="width:auto" data-act="pconsent" data-id="${esc(it.id)}|Approved">Yes</button>
+        <button type="button" class="${rec?.choice==='Declined'?'':'alt'}" style="width:auto" data-act="pconsent" data-id="${esc(it.id)}|Declined">No</button>
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+function parentAbsenceNoteCard(childId){
+  const absentToday=(data.myatt||[]).some(a=>a.date===day&&a.status==='Absent');
+  const meta=getParentMeta();
+  const key=childId+'_'+day;
+  const saved=meta.absNotes?.[key];
+  if(!absentToday&&!saved)return '';
+  return `<form id="pabsf" class="card" style="border-color:#d97706">
+    <b>Absence Reason & Note (${esc(day)})</b>
+    ${saved?`<p dir="auto"><small>Submitted: ${esc(saved.reason)}${saved.file?' · Attachment: '+esc(saved.file):''}</small></p>`:''}
+    <input name="reason" placeholder="Reason (e.g. fever, family travel)" value="${esc(saved?.reason||'')}" dir="auto" required>
+    <input name="file" placeholder="Doctor / reference note (optional)" value="${esc(saved?.file||'')}" dir="auto">
+    <button>${saved?'Update absence note':'Submit absence note'}</button>
+  </form>`;
+}
+
+const _origParent=views.parent;
+views.parent=function(){
+  if(me?.role!=='parent')return _origParent();
+  const kids=parentChildren();
+  const cur=activeParentChild();
+  const switcher=kids.length>1?`<div class="card"><b>Switch child</b><div class="row" style="flex-wrap:wrap;margin-top:6px">${kids.map(k=>`<button type="button" class="${k.id===cur.id?'':'alt'}" style="width:auto" data-act="pswitch" data-id="${esc(k.id)}">${esc(k.name)}</button>`).join('')}</div></div>`:'';
+  const base=_origParent();
+  return switcher + parentDigestCard(cur.id) + parentAbsenceNoteCard(cur.id) + base + `<div class="pad">${parentConsentCard(cur.id)}</div>`;
+};
+
+app.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b||me?.role!=='parent')return;
+  const {act,id}=b.dataset;
+  if(act==='pswitch'){
+    const meta=getParentMeta();
+    meta.activeChildId=id;
+    saveParentMeta(meta);
+    render();
+    toast('Switched child');
+  }
+  if(act==='pconsent'){
+    const [slipId,choice]=id.split('|');
+    const cur=activeParentChild();
+    const meta=getParentMeta();
+    meta.consents=meta.consents||{};
+    meta.consents[cur.id+'_'+slipId]={choice,at:new Date().toLocaleString()};
+    saveParentMeta(meta);
+    if(db&&F?.setDoc){
+      F.setDoc(F.doc(db,'consents',cur.id+'_'+slipId),{uid:me.id,childId:cur.id,slipId,choice,at:F.serverTimestamp()}).catch(()=>{});
+    }
+    render();
+    toast('Consent recorded: '+choice);
+  }
+});
+
+app.addEventListener('submit',e=>{
+  if(e.target.id!=='pabsf'||me?.role!=='parent')return;
+  e.preventDefault();
+  const v=Object.fromEntries(new FormData(e.target));
+  const cur=activeParentChild();
+  const meta=getParentMeta();
+  meta.absNotes=meta.absNotes||{};
+  meta.absNotes[cur.id+'_'+day]={reason:(v.reason||'').trim(),file:(v.file||'').trim(),at:new Date().toLocaleString()};
+  saveParentMeta(meta);
+  if(db&&F?.setDoc){
+    F.setDoc(F.doc(db,'absence_notes',cur.id+'_'+day),{uid:me.id,childId:cur.id,date:day,reason:v.reason.trim(),file:(v.file||'').trim(),at:F.serverTimestamp()}).catch(()=>{});
+  }
+  render();
+  toast('Absence note saved');
+});
+
 // --- UI Polish: Custom School Branding, Exportable PDFs & Extended Urdu Labels ---
 const BRAND_KEY='aps_brand_v1';
 const PRESETS=[
