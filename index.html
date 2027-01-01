@@ -1154,6 +1154,192 @@ app.addEventListener('submit',e=>{
   }
 });
 
+
+// --- Admin Features: Bulk Pending Approval, Coverage Check, Term Lock, Audit Log & Extended Backup ---
+const ADMIN_META_KEY = 'aps_admin_meta_v1';
+function getAdminMeta(){
+  try{const r=localStorage.getItem(ADMIN_META_KEY);if(r)return JSON.parse(r)}catch{}
+  return {lockedTerms:[],logs:[],pendingSel:[]};
+}
+function saveAdminMeta(m){
+  try{localStorage.setItem(ADMIN_META_KEY,JSON.stringify(m))}catch{}
+}
+function logAdminAction(action,detail){
+  if(!me||me.role!=='admin')return;
+  const m=getAdminMeta();
+  m.logs=m.logs||[];
+  m.logs.unshift({at:new Date().toLocaleString(),by:me.name||me.email||'Admin',action,detail});
+  m.logs=m.logs.slice(0,50);
+  saveAdminMeta(m);
+  if(db&&F?.addDoc){
+    F.addDoc(F.collection(db,'admin_logs'),{actorUid:me.id,actorName:me.name||'',action,detail,at:F.serverTimestamp()}).catch(()=>{});
+  }
+}
+
+function adminBulkPendingCard(){
+  const pending=(data.users||[]).filter(u=>u.role==='pending');
+  if(!pending.length)return '';
+  const m=getAdminMeta();
+  const sel=new Set(m.pendingSel||[]);
+  return `<div class="card" style="border-left:4px solid #2563eb">
+    <b>Bulk Pending Approval (${pending.length})</b>
+    <form id="abulk" style="margin-top:6px">
+      <select name="classId" required><option value="">Assign class to selected</option>${classOpts('')}</select>
+      <div style="max-height:180px;overflow:auto;margin:6px 0">
+        ${pending.map(u=>`<label class="row"><input type="checkbox" name="uid" value="${esc(u.id)}" style="width:auto" ${sel.has(u.id)?'checked':''}><span dir="auto">${esc(u.name)} <small>(${esc(u.email)})</small></span></label>`).join('')}
+      </div>
+      <div class="row">
+        <button>Approve & assign</button>
+        <button type="button" class="alt" data-act="abulk_reject">Reject selected</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function adminCoverageCard(){
+  const classes=data.classes||[];
+  const users=data.users||[];
+  const issues=[];
+  classes.forEach(c=>{
+    const hasTeacher=users.some(u=>u.role==='teacher'&&u.classId===c.id);
+    const probs=[];
+    if(!hasTeacher)probs.push('no teacher');
+    if(!c.tt)probs.push('no timetable');
+    if(probs.length)issues.push(`${c.name}: ${probs.join(', ')}`);
+  });
+  const parentsNoChild=users.filter(u=>u.role==='parent'&&!u.childId&&!(Array.isArray(u.childIds)&&u.childIds.length));
+  return `<div class="card">
+    <b>Coverage & Link Check</b>
+    ${issues.length?issues.map(x=>`<div style="color:#d97706"><small>⚠ ${esc(x)}</small></div>`).join(''):'<div><small style="color:#059669">✓ All classes have teachers and timetables</small></div>'}
+    ${parentsNoChild.length?`<div style="color:#dc2743;margin-top:4px"><small>⚠ ${parentsNoChild.length} parent account(s) have no linked child</small></div>`:''}
+  </div>`;
+}
+
+function adminTermLockCard(){
+  const m=getAdminMeta();
+  const exams=[...new Set((data.results||[]).map(r=>r.exam).filter(Boolean))];
+  const locked=new Set(m.lockedTerms||[]);
+  return `<div class="card">
+    <b>Exam Term Locks</b>
+    <form id="alockf" class="row" style="margin-top:6px">
+      <input name="exam" list="aexams" placeholder="Exam name (e.g. Final Term)" dir="auto" required>
+      <datalist id="aexams">${exams.map(e=>`<option value="${esc(e)}">`).join('')}</datalist>
+      <button type="submit" class="alt" style="width:auto">Toggle lock</button>
+    </form>
+    ${locked.size?[...locked].map(ex=>`<div class="row" style="margin-top:4px"><span>🔒 <b dir="auto">${esc(ex)}</b></span><button type="button" class="alt" style="width:auto" data-act="aunlock" data-id="${esc(ex)}">Unlock</button></div>`).join(''):'<small>No locked exam terms.</small>'}
+  </div>`;
+}
+
+function adminExtendedBackupCard(){
+  return `<div class="card">
+    <b>Extended Snapshot Export</b>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px">
+      <button type="button" class="alt" style="width:auto" data-act="ajson">Full JSON backup</button>
+      <button type="button" class="alt" style="width:auto" data-act="acsv_col" data-id="classes">Classes CSV</button>
+      <button type="button" class="alt" style="width:auto" data-act="acsv_col" data-id="notices">Notices CSV</button>
+      <button type="button" class="alt" style="width:auto" data-act="acsv_col" data-id="admissions">Admissions CSV</button>
+      <button type="button" class="alt" style="width:auto" data-act="acsv_col" data-id="lostfound">Lost & Found CSV</button>
+    </div>
+  </div>`;
+}
+
+function adminAuditLogCard(){
+  const m=getAdminMeta();
+  const logs=(m.logs||[]).slice(0,12);
+  return `<div class="card">
+    <b>Admin Audit Log</b>
+    ${logs.length?logs.map(l=>`<div style="margin-top:4px"><small><b>${esc(l.action)}</b> · ${esc(l.detail)} <span style="opacity:.7">(${esc(l.by)}, ${esc(l.at)})</span></small></div>`).join(''):'<br><small>No recent admin actions logged on this device.</small>'}
+  </div>`;
+}
+
+const _origAdminView2=views.admin;
+views.admin=function(){
+  const base=_origAdminView2();
+  if(me?.role!=='admin')return base;
+  const extra=`<div class="pad" style="padding-top:0">${adminBulkPendingCard()}${adminCoverageCard()}${adminTermLockCard()}${adminExtendedBackupCard()}${adminAuditLogCard()}</div>`;
+  return base + extra;
+};
+
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b||me?.role!=='admin')return;
+  const {act,id}=b.dataset;
+  const m=getAdminMeta();
+  if(act==='abulk_reject'){
+    const form=document.getElementById('abulk');
+    const uids=[...(form?.querySelectorAll('input[name=uid]:checked')||[])].map(x=>x.value);
+    if(!uids.length)return toast('Select at least one pending user');
+    try{
+      await Promise.all(uids.map(uid=>F.updateDoc(F.doc(db,'users',uid),{role:'disabled'})));
+      logAdminAction('Bulk reject',`${uids.length} user(s)`);
+      render();toast(`Rejected ${uids.length} user(s)`);
+    }catch(err){fail(err)}
+  }
+  if(act==='aunlock'){
+    m.lockedTerms=(m.lockedTerms||[]).filter(x=>x!==id);
+    saveAdminMeta(m);
+    logAdminAction('Unlock term',id);
+    render();toast('Unlocked '+id);
+  }
+  if(act==='acsv_col'){
+    try{
+      const snap=await F.getDocs(F.collection(db,id));
+      const docs=snap.docs.map(d=>({id:d.id,...d.data()}));
+      if(!docs.length)return toast('No records in '+id);
+      const cols=[...new Set(docs.flatMap(d=>Object.keys(d).filter(k=>typeof d[k]!=='object'||d[k]===null)))];
+      csv(`backup-${id}-${day}.csv`,[cols,...docs.map(d=>cols.map(c=>d[c]??''))]);
+      logAdminAction('Export CSV',id);
+    }catch(err){fail(err)}
+  }
+  if(act==='ajson'){
+    try{
+      const cols=['classes','notices','results','leaves','admissions','lostfound'];
+      const out={exportedAt:new Date().toISOString(),by:me.email||me.id};
+      for(const c of cols){
+        const snap=await F.getDocs(F.collection(db,c));
+        out[c]=snap.docs.map(d=>({id:d.id,...d.data()}));
+      }
+      const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.href=url;a.download=`aps-snapshot-${day}.json`;a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      logAdminAction('Full JSON export',cols.join(', '));
+      toast('JSON snapshot downloaded');
+    }catch(err){fail(err)}
+  }
+  if(act==='dclass')logAdminAction('Delete class',id);
+  if(act==='dnotice')logAdminAction('Delete notice',id);
+  if(act==='buser')logAdminAction('Block user',id);
+  if(act==='duser')logAdminAction('Delete user',id);
+});
+
+app.addEventListener('submit',async e=>{
+  if(me?.role!=='admin')return;
+  if(e.target.id==='abulk'){
+    e.preventDefault();
+    const v=new FormData(e.target);
+    const classId=v.get('classId');
+    const uids=v.getAll('uid');
+    if(!classId||!uids.length)return toast('Choose a class and at least one user');
+    try{
+      await Promise.all(uids.map(uid=>F.updateDoc(F.doc(db,'users',uid),{role:'student',classId})));
+      logAdminAction('Bulk approve',`${uids.length} -> ${className(classId)||classId}`);
+      render();toast(`Approved ${uids.length} user(s)`);
+    }catch(err){fail(err)}
+  }
+  if(e.target.id==='alockf'){
+    e.preventDefault();
+    const exam=(new FormData(e.target).get('exam')||'').trim();
+    if(!exam)return;
+    const m=getAdminMeta();
+    m.lockedTerms=m.lockedTerms||[];
+    if(m.lockedTerms.includes(exam))m.lockedTerms=m.lockedTerms.filter(x=>x!==exam);
+    else m.lockedTerms.push(exam);
+    saveAdminMeta(m);
+    logAdminAction('Toggle term lock',exam);
+    e.target.reset();render();toast('Updated lock for '+exam);
+  }
+},true);
+
 // --- UI Polish: Custom School Branding, Exportable PDFs & Extended Urdu Labels ---
 const BRAND_KEY='aps_brand_v1';
 const PRESETS=[
