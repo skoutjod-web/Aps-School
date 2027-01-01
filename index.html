@@ -751,7 +751,7 @@ function render(){
   if(y)app.querySelector('.sheet').scrollTop=y;
   if(x)app.querySelector('.stories').scrollLeft=x;
   if(focus){const t=focus.f?[...app.querySelectorAll('form')].find(f=>f.id+(f.dataset.id||'')===focus.f)?.elements.namedItem(focus.n):app.querySelector('#'+focus.id);t?.focus({preventScroll:true})}
-  if(tab==='profile')app.querySelectorAll('button[data-act]').forEach(b=>{const m=!b.closest('nav,header')&&MENU[b.dataset.act==='tab'?b.dataset.id:b.dataset.act];
+  if(tab==='profile')app.querySelectorAll('button[data-act]:not(.welcome):not(.slide)').forEach(b=>{const m=!b.closest('nav,header')&&MENU[b.dataset.act==='tab'?b.dataset.id:b.dataset.act];
     const ic=!b.closest('nav,header')&&ICONS[b.dataset.act==='tab'?b.dataset.id:b.dataset.act];
     if(ic){b.className='menu';b.insertAdjacentHTML('afterbegin',`<img class="tile" alt="" src="${ic}" style="background:none;box-shadow:none;padding:0;border:0;object-fit:contain">`)}});
   search();
