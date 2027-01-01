@@ -149,6 +149,17 @@ select{appearance:none;background:var(--card) url("data:image/svg+xml,<svg xmlns
 .brand-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
 .swatch{width:28px;height:28px;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
 .swatch.sel{box-shadow:0 0 0 2px var(--brand)}
+
+#mod-blocked-panel{margin:12px 0;border-left:4px solid var(--brand)}
+.mod-toolbar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.mod-row{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--card)}
+.mod-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:.75rem;background:color-mix(in srgb,var(--brand) 14%,transparent);color:var(--ink)}
+.mod-exp{font-size:.75rem;color:var(--mute);font-variant-numeric:tabular-nums}
+.mod-drawer{position:fixed;inset:auto 0 0;max-width:520px;margin:auto;max-height:85vh;overflow:auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:0 0 0 100vmax #0008;padding:14px;z-index:9}
+#mod-undo{position:fixed;left:12px;right:12px;bottom:74px;max-width:500px;margin:auto;background:#111827;color:#fff;border:1px solid #374151;border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;z-index:10;box-shadow:0 10px 25px #0006}
+#mod-undo[hidden]{display:none}
+#mod-undo button{width:auto;margin:0;padding:6px 12px;background:#2563eb;color:#fff;border-radius:8px}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 </head>
@@ -1443,6 +1454,416 @@ app.addEventListener('submit',e=>{
 
 const _origRender=render;
 render=function(){_origRender();applyBrand()};
+
+
+// --- Moderation Suite: Blocked Users Panel, Scope & Timed Drawer, Bulk Actions, Undo Bar ---
+const MOD_STORAGE_KEY = 'aps_blocked_mod_v1';
+const MOD_SCOPES = {
+  full: 'Full Block',
+  mute_replies: 'Mute Replies/Comments Only',
+  hide_spaces: 'Hide from Shared Spaces'
+};
+const MOD_DURATIONS = {
+  '24h': 24 * 3600 * 1000,
+  '7d': 7 * 24 * 3600 * 1000,
+  '30d': 30 * 24 * 3600 * 1000,
+  'permanent': 0
+};
+const MOD_REASONS = ['Spam', 'Harassment', 'Off-topic', 'Personal', 'Moderation'];
+
+let modSearch = '';
+let modScopeFilter = 'all';
+let modSelected = new Set();
+let modDrawerUid = null;
+let modUndoState = null;
+let modUndoTimer = null;
+
+function loadModMeta() {
+  try {
+    const raw = localStorage.getItem(MOD_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch { return {}; }
+}
+function saveModMeta(map) {
+  try { localStorage.setItem(MOD_STORAGE_KEY, JSON.stringify(map)); } catch {}
+}
+function modExpiryMs(entry) {
+  if (!entry) return 0;
+  if (typeof entry.expiresAt === 'number') return entry.expiresAt;
+  if (entry.expiresAt) {
+    const t = Date.parse(entry.expiresAt);
+    return Number.isFinite(t) ? t : 0;
+  }
+  return 0;
+}
+function formatModCountdown(expMs) {
+  if (!expMs) return 'Permanent';
+  const diff = expMs - Date.now();
+  if (diff <= 0) return 'Expired';
+  const totalSec = Math.floor(diff / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  return `${m}m ${s}s`;
+}
+function syncBlockedUsersWithMod() {
+  const meta = loadModMeta();
+  const users = data.users || [];
+  const disabled = users.filter(u => u.role === 'disabled');
+  let changed = false;
+  for (const u of disabled) {
+    if (!meta[u.id]) {
+      meta[u.id] = {
+        uid: u.id,
+        name: u.name || '',
+        email: u.email || '',
+        previousRole: 'student',
+        previousClassId: u.classId || '',
+        scope: 'full',
+        duration: 'permanent',
+        expiresAt: 0,
+        reason: 'Moderation',
+        note: '',
+        updatedAt: Date.now()
+      };
+      changed = true;
+    } else {
+      meta[u.id].name = u.name || meta[u.id].name || '';
+      meta[u.id].email = u.email || meta[u.id].email || '';
+    }
+  }
+  if (changed) saveModMeta(meta);
+  return disabled.map(u => ({
+    user: u,
+    meta: meta[u.id] || { scope: 'full', duration: 'permanent', expiresAt: 0, reason: 'Moderation', note: '' }
+  }));
+}
+function updateModCountdowns() {
+  document.querySelectorAll('[data-mod-exp]').forEach(el => {
+    const exp = Number(el.getAttribute('data-mod-exp') || 0);
+    el.textContent = formatModCountdown(exp);
+  });
+}
+async function checkExpiredBlocks() {
+  if (!me || me.role !== 'admin') return;
+  const meta = loadModMeta();
+  const now = Date.now();
+  const expired = (data.users || []).filter(u => {
+    if (u.role !== 'disabled') return false;
+    const exp = modExpiryMs(meta[u.id]);
+    return exp > 0 && exp <= now;
+  });
+  if (!expired.length) return;
+  for (const u of expired) {
+    const entry = meta[u.id] || {};
+    const restoreRole = entry.previousRole && entry.previousRole !== 'disabled' ? entry.previousRole : 'student';
+    const patch = { role: restoreRole };
+    if (entry.previousClassId !== undefined) patch.classId = entry.previousClassId;
+    try {
+      await F.updateDoc(F.doc(db, 'users', u.id), patch);
+      delete meta[u.id];
+      logAdminAction('Auto-unblock expired', `${u.name || u.email || u.id} -> ${restoreRole}`);
+    } catch {}
+  }
+  saveModMeta(meta);
+  render();
+}
+setInterval(() => {
+  updateModCountdowns();
+  if (me?.role === 'admin') checkExpiredBlocks();
+}, 1000);
+
+function setModUndo(snapshot, label) {
+  modUndoState = { snapshot, label, until: Date.now() + 6000 };
+  clearTimeout(modUndoTimer);
+  modUndoTimer = setTimeout(() => {
+    modUndoState = null;
+    renderModUndoBar();
+  }, 6000);
+  renderModUndoBar();
+}
+function renderModUndoBar() {
+  let bar = document.getElementById('mod-undo');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'mod-undo';
+    document.body.append(bar);
+  }
+  if (!modUndoState || Date.now() >= modUndoState.until) {
+    bar.hidden = true;
+    bar.innerHTML = '';
+    return;
+  }
+  const leftSec = Math.max(1, Math.ceil((modUndoState.until - Date.now()) / 1000));
+  bar.hidden = false;
+  bar.innerHTML = `<span>${esc(modUndoState.label)} <small style="color:#9ca3af">(${leftSec}s)</small></span><button type="button" data-act="mod_undo_btn">Undo</button>`;
+}
+setInterval(() => {
+  if (modUndoState && Date.now() < modUndoState.until) renderModUndoBar();
+  else if (modUndoState) { modUndoState = null; renderModUndoBar(); }
+}, 500);
+
+function renderBlockedPanel() {
+  const entries = syncBlockedUsersWithMod();
+  const qLower = modSearch.trim().toLowerCase();
+  const filtered = entries.filter(({ user, meta }) => {
+    const scope = meta.scope || 'full';
+    if (modScopeFilter !== 'all' && scope !== modScopeFilter) return false;
+    if (!qLower) return true;
+    const hay = [user.name, user.email, meta.reason, meta.note, MOD_SCOPES[scope]].join(' ').toLowerCase();
+    return hay.includes(qLower);
+  });
+
+  return `<section id="mod-blocked-panel" class="card">
+    <div class="row"><span><b>Blocked Users Panel</b> <small>(${filtered.length}/${entries.length})</small></span></div>
+    <div class="row" style="margin-top:6px">
+      <input id="mod-search" type="search" placeholder="Search name, email, reason, note" value="${esc(modSearch)}">
+      <select id="mod-scope-filter" style="max-width:190px" aria-label="Scope filter">
+        <option value="all" ${modScopeFilter==='all'?'selected':''}>All scopes</option>
+        ${Object.entries(MOD_SCOPES).map(([k,v])=>`<option value="${k}" ${modScopeFilter===k?'selected':''}>${esc(v)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="mod-toolbar">
+      <button type="button" class="alt" style="width:auto" data-act="mod_toggle_all">${filtered.length && filtered.every(({user})=>modSelected.has(user.id))?'Clear selection':'Select all'}</button>
+      <select id="mod-bulk-reason" style="width:auto;min-width:130px" aria-label="Batch reason">
+        ${MOD_REASONS.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('')}
+      </select>
+      <button type="button" class="alt" style="width:auto" data-act="mod_bulk_reason">Update reason</button>
+      <button type="button" class="alt" style="width:auto" data-act="mod_export">Export JSON</button>
+      <button type="button" class="alt" style="width:auto;color:#dc2743" data-act="mod_bulk_unblock">Bulk unblock</button>
+    </div>
+    ${filtered.length ? filtered.map(({ user, meta }) => {
+      const exp = modExpiryMs(meta);
+      const checked = modSelected.has(user.id) ? 'checked' : '';
+      return `<div class="mod-row">
+        <div class="row" style="align-items:flex-start">
+          <input type="checkbox" class="mod-cb" data-uid="${esc(user.id)}" style="width:auto;margin-top:4px" ${checked}>
+          <span style="flex:1">
+            <b dir="auto">${esc(user.name || 'User')}</b> <small>${esc(user.email || '')}</small><br>
+            <span class="mod-chip">${esc(MOD_SCOPES[meta.scope || 'full'])}</span>
+            <span class="mod-chip">${esc(meta.reason || 'Moderation')}</span>
+            <span class="mod-exp" data-mod-exp="${exp}">${escapeHtmlCountdown(exp)}</span>
+            ${meta.note ? `<p dir="auto" style="margin:4px 0 0"><small>Note: ${esc(meta.note)}</small></p>` : ''}
+          </span>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="alt" data-act="mod_edit" data-id="${esc(user.id)}">Scope & timer</button>
+          <button type="button" class="alt" data-act="mod_unblock_one" data-id="${esc(user.id)}">Unblock</button>
+        </div>
+      </div>`;
+    }).join('') : '<small>No blocked users match this filter.</small>'}
+  </section>`;
+}
+function escapeHtmlCountdown(exp) { return esc(formatModCountdown(exp)); }
+
+function renderModDrawer() {
+  if (!modDrawerUid || me?.role !== 'admin') return '';
+  const u = (data.users || []).find(x => x.id === modDrawerUid);
+  if (!u) return '';
+  const meta = loadModMeta()[u.id] || { scope: 'full', duration: 'permanent', expiresAt: 0, reason: 'Moderation', note: '' };
+  const exp = modExpiryMs(meta);
+  return `<div id="mod-drawer" class="mod-drawer up">
+    <div class="row"><span><b>Moderation Drawer</b> — <span dir="auto">${esc(u.name || u.email)}</span></span><button type="button" class="ic" data-act="mod_close_drawer" aria-label="Close">${ico('x')}</button></div>
+    <form id="mod-drawer-form" data-uid="${esc(u.id)}">
+      <label>Block scope
+        <select name="scope">
+          ${Object.entries(MOD_SCOPES).map(([k,v])=>`<option value="${k}" ${(meta.scope||'full')===k?'selected':''}>${esc(v)}</option>`).join('')}
+        </select>
+      </label>
+      <label>Duration
+        <select name="duration">
+          <option value="24h" ${meta.duration==='24h'?'selected':''}>24 hours</option>
+          <option value="7d" ${meta.duration==='7d'?'selected':''}>7 days</option>
+          <option value="30d" ${meta.duration==='30d'?'selected':''}>30 days</option>
+          <option value="permanent" ${(meta.duration||'permanent')==='permanent'?'selected':''}>Permanent</option>
+        </select>
+      </label>
+      <label>Reason
+        <select name="reason">
+          ${MOD_REASONS.map(r=>`<option value="${esc(r)}" ${(meta.reason||'Moderation')===r?'selected':''}>${esc(r)}</option>`).join('')}
+        </select>
+      </label>
+      <label>Private note
+        <textarea name="note" rows="3" dir="auto" placeholder="Internal moderation note">${esc(meta.note||'')}</textarea>
+      </label>
+      <div class="row"><small>Countdown: <b data-mod-exp="${exp}">${escapeHtmlCountdown(exp)}</b></small></div>
+      <div class="row" style="margin-top:8px">
+        <button type="submit">Save moderation</button>
+        <button type="button" class="alt" data-act="mod_close_drawer">Cancel</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+const _prevAdminAfterBrand = views.admin;
+views.admin = function() {
+  const htmlStr = _prevAdminAfterBrand();
+  if (me?.role !== 'admin') return htmlStr;
+  return htmlStr.replace('<h2>Admin panel</h2>', '<h2>Admin panel</h2>' + renderBlockedPanel()) + renderModDrawer();
+};
+
+app.addEventListener('input', e => {
+  if (e.target.id === 'mod-search') {
+    modSearch = e.target.value;
+    const panel = document.getElementById('mod-blocked-panel');
+    if (panel) panel.outerHTML = renderBlockedPanel();
+  }
+});
+
+app.addEventListener('change', e => {
+  if (e.target.id === 'mod-scope-filter') {
+    modScopeFilter = e.target.value;
+    render();
+  } else if (e.target.classList?.contains('mod-cb')) {
+    const uid = e.target.dataset.uid;
+    if (!uid) return;
+    if (e.target.checked) modSelected.add(uid);
+    else modSelected.delete(uid);
+  }
+});
+
+app.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const { act, id } = btn.dataset;
+
+  if (act === 'mod_undo_btn' && modUndoState) {
+    const snap = modUndoState.snapshot || [];
+    const meta = loadModMeta();
+    try {
+      for (const item of snap) {
+        const patch = { role: 'disabled' };
+        if (item.user?.classId !== undefined) patch.classId = item.user.classId;
+        await F.updateDoc(F.doc(db, 'users', item.uid), patch);
+        if (item.meta) meta[item.uid] = item.meta;
+      }
+      saveModMeta(meta);
+      clearTimeout(modUndoTimer);
+      modUndoState = null;
+      renderModUndoBar();
+      render();
+      toast('Restored blocked user state');
+    } catch (err) { fail(err); }
+    return;
+  }
+
+  if (me?.role !== 'admin') return;
+
+  if (act === 'mod_edit') {
+    modDrawerUid = id;
+    render();
+  } else if (act === 'mod_close_drawer') {
+    modDrawerUid = null;
+    render();
+  } else if (act === 'mod_toggle_all') {
+    const entries = syncBlockedUsersWithMod().map(x => x.user.id);
+    const allSel = entries.length && entries.every(uid => modSelected.has(uid));
+    if (allSel) modSelected.clear();
+    else modSelected = new Set(entries);
+    render();
+  } else if (act === 'mod_bulk_reason') {
+    const reason = document.getElementById('mod-bulk-reason')?.value || 'Moderation';
+    const uids = [...modSelected];
+    if (!uids.length) return toast('Select at least one blocked user');
+    const meta = loadModMeta();
+    for (const uid of uids) {
+      meta[uid] = { ...(meta[uid] || {}), uid, reason, updatedAt: Date.now() };
+    }
+    saveModMeta(meta);
+    logAdminAction('Bulk reason update', `${uids.length} user(s) -> ${reason}`);
+    render();
+    toast(`Updated reason to ${reason}`);
+  } else if (act === 'mod_export') {
+    const meta = loadModMeta();
+    const entries = syncBlockedUsersWithMod();
+    const targets = modSelected.size ? entries.filter(x => modSelected.has(x.user.id)) : entries;
+    const payload = targets.map(({ user, meta: m }) => ({
+      uid: user.id,
+      name: user.name || '',
+      email: user.email || '',
+      role: user.role,
+      classId: user.classId || '',
+      scope: m.scope || 'full',
+      duration: m.duration || 'permanent',
+      expiresAt: m.expiresAt || 0,
+      reason: m.reason || 'Moderation',
+      note: m.note || ''
+    }));
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `blocked-users-${day}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    logAdminAction('Export blocked JSON', `${payload.length} entry(ies)`);
+    toast(`Exported blocked-users-${day}.json`);
+  } else if (act === 'mod_unblock_one') {
+    const meta = loadModMeta();
+    const u = (data.users || []).find(x => x.id === id);
+    const prevMeta = meta[id] ? { ...meta[id] } : null;
+    const restoreRole = prevMeta?.previousRole && prevMeta.previousRole !== 'disabled' ? prevMeta.previousRole : 'student';
+    try {
+      await F.updateDoc(F.doc(db, 'users', id), { role: restoreRole });
+      delete meta[id];
+      saveModMeta(meta);
+      modSelected.delete(id);
+      setModUndo([{ uid: id, user: { ...(u || {}), role: 'disabled' }, meta: prevMeta }], `Unblocked ${u?.name || id}`);
+      logAdminAction('Unblock user', `${u?.name || id} -> ${restoreRole}`);
+      render();
+    } catch (err) { fail(err); }
+  } else if (act === 'mod_bulk_unblock') {
+    const uids = [...modSelected];
+    if (!uids.length) return toast('Select at least one blocked user');
+    const meta = loadModMeta();
+    const snapshot = [];
+    try {
+      for (const uid of uids) {
+        const u = (data.users || []).find(x => x.id === uid);
+        const prevMeta = meta[uid] ? { ...meta[uid] } : null;
+        const restoreRole = prevMeta?.previousRole && prevMeta.previousRole !== 'disabled' ? prevMeta.previousRole : 'student';
+        snapshot.push({ uid, user: { ...(u || {}), role: 'disabled' }, meta: prevMeta });
+        await F.updateDoc(F.doc(db, 'users', uid), { role: restoreRole });
+        delete meta[uid];
+      }
+      saveModMeta(meta);
+      modSelected.clear();
+      setModUndo(snapshot, `Bulk unblocked ${uids.length} user(s)`);
+      logAdminAction('Bulk unblock', `${uids.length} user(s)`);
+      render();
+    } catch (err) { fail(err); }
+  }
+});
+
+app.addEventListener('submit', async e => {
+  if (e.target.id !== 'mod-drawer-form' || me?.role !== 'admin') return;
+  e.preventDefault();
+  const uid = e.target.dataset.uid;
+  const v = Object.fromEntries(new FormData(e.target));
+  const dur = v.duration || 'permanent';
+  const expiresAt = MOD_DURATIONS[dur] ? Date.now() + MOD_DURATIONS[dur] : 0;
+  const meta = loadModMeta();
+  const existing = meta[uid] || {};
+  meta[uid] = {
+    ...existing,
+    uid,
+    scope: v.scope || 'full',
+    duration: dur,
+    expiresAt,
+    reason: v.reason || 'Moderation',
+    note: (v.note || '').trim(),
+    updatedAt: Date.now()
+  };
+  saveModMeta(meta);
+  modDrawerUid = null;
+  logAdminAction('Update moderation', `${uid} (${meta[uid].scope}, ${dur})`);
+  render();
+  toast('Moderation settings saved');
+});
 
 </script>
 </body>
