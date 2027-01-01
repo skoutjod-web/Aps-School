@@ -46,9 +46,20 @@ svg.lucide{width:22px;height:22px;vertical-align:middle}
 @keyframes sk{to{opacity:.4}}
 #toast{position:fixed;bottom:80px;left:16px;right:16px;background:#262626;color:#fff;padding:12px;border-radius:10px;z-index:4}
 #toast:empty{display:none}
-#hello{position:fixed;inset:0;background:#0008;z-index:11;display:grid;place-items:center;padding:24px}
-#hello .card{position:relative;width:100%;max-width:340px;padding:40px 20px 28px;border-radius:20px;text-align:center}
-#hello button{position:absolute;top:8px;right:8px;width:40px;height:40px;margin:0;padding:0;border-radius:50%;background:var(--line);color:var(--ink);font-size:24px;line-height:1}
+#hello{position:fixed;inset:0;background:#0009;backdrop-filter:blur(6px);z-index:11;display:grid;place-items:center;padding:24px}
+#hello .hbox{position:relative;width:100%;max-width:330px;overflow:hidden;background:var(--card);color:var(--ink);border-radius:28px;text-align:center;box-shadow:0 24px 60px #0006;animation:hin .35s cubic-bezier(.2,.9,.3,1.3)}
+#hello .htop{height:110px;background:var(--g)}
+#hello .av{position:relative;width:96px;height:96px;margin:-48px auto 12px;border:5px solid var(--card);font-size:2.2rem}
+#hello p{margin:0;padding:0 20px;color:var(--mute);font-size:1.05rem}
+#hello b{display:block;padding:4px 20px 30px;font-size:1.5rem;line-height:1.3}
+#hello .hcount,#hello button{position:absolute;top:14px;width:42px;height:42px;border-radius:50%;background:#0004;color:#fff;display:grid;place-items:center}
+#hello .hcount{left:14px;font-weight:700}
+#hello .hcount svg{position:absolute;inset:0;transform:rotate(-90deg)}
+#hello circle{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:113;animation:hring 3s linear forwards}
+#hello button{right:14px;margin:0;padding:0;font-size:26px;line-height:1}
+@keyframes hring{to{stroke-dashoffset:113}}
+@keyframes hin{from{opacity:0;transform:translateY(24px) scale(.94)}}
+@media (prefers-reduced-motion:reduce){#hello .hbox{animation:none}}
 .liked,.liked svg{color:#ed4956;fill:#ed4956}
 .burst{position:fixed;left:50%;top:45%;font-size:110px;pointer-events:none;z-index:6;animation:burst .8s forwards}
 @keyframes burst{from{transform:translate(-50%,-50%) scale(.2)}50%{transform:translate(-50%,-50%) scale(1.2)}to{transform:translate(-50%,-50%) scale(1);opacity:0}}
@@ -721,9 +732,12 @@ let picOpen=false,greeted=false;
 function greet(){
   if(greeted)return;greeted=true;
   const d=document.createElement('div');d.id='hello';d.setAttribute('role','dialog');d.setAttribute('aria-labelledby','hello-t');
-  d.innerHTML=`<div class="card"><button type="button" aria-label="Close">×</button><h2 id="hello-t" dir="auto">Assalam o alaikum, ${esc(me.name)}</h2></div>`;
-  d.querySelector('button').onclick=()=>d.remove();
-  document.body.append(d);setTimeout(()=>d.remove(),3000);
+  d.innerHTML=`<div class="hbox" dir="ltr"><div class="htop"></div><span class="hcount"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="18"/></svg><span>3</span></span><button type="button" aria-label="Close">×</button>${av(me.name,1)}<div id="hello-t"><p>Assalam o alaikum</p><b dir="auto">${esc(me.name)}</b></div></div>`;
+  let left=3;
+  const close=()=>{clearInterval(timer);d.remove()};
+  const timer=setInterval(()=>{if(--left)d.querySelector('.hcount>span').textContent=left;else close()},1000);
+  d.querySelector('button').onclick=close;
+  document.body.append(d);
 }
 function render(){
   if(!me)return;if(me.role==='pending')return applyScreen();if(!views[tab])return;
