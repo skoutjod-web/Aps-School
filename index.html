@@ -46,6 +46,9 @@ svg.lucide{width:22px;height:22px;vertical-align:middle}
 @keyframes sk{to{opacity:.4}}
 #toast{position:fixed;bottom:80px;left:16px;right:16px;background:#262626;color:#fff;padding:12px;border-radius:10px;z-index:4}
 #toast:empty{display:none}
+#hello{position:fixed;inset:0;background:#0008;z-index:11;display:grid;place-items:center;padding:24px}
+#hello .card{position:relative;width:100%;max-width:340px;padding:40px 20px 28px;border-radius:20px;text-align:center}
+#hello button{position:absolute;top:8px;right:8px;width:40px;height:40px;margin:0;padding:0;border-radius:50%;background:var(--line);color:var(--ink);font-size:24px;line-height:1}
 .liked,.liked svg{color:#ed4956;fill:#ed4956}
 .burst{position:fixed;left:50%;top:45%;font-size:110px;pointer-events:none;z-index:6;animation:burst .8s forwards}
 @keyframes burst{from{transform:translate(-50%,-50%) scale(.2)}50%{transform:translate(-50%,-50%) scale(1.2)}to{transform:translate(-50%,-50%) scale(1);opacity:0}}
@@ -390,7 +393,7 @@ const dash=()=>{const tile=(n,label,t)=>`<button data-act="tab" data-id="${t}"><
   const tiles=me.role==='admin'?tile(count('student'),'Students','admin')+tile(count('teacher'),'Teachers','admin')+tile(count('pending'),'To approve','admin')
    :me.role==='teacher'?tile(count('student'),'My students','results')+tile(soon,'Due this week','calendar')+`<button data-act="att"><b>✓</b><small>Attendance</small></button>`
    :tile(open.length,'To do','todo')+tile(soon,'Due this week','calendar')+tile(m.length?Math.round(m.filter(a=>a.status!=='Absent').length/m.length*100)+'%':'–','Attendance','profile');
-  return `<div class="pad" style="padding-bottom:0"><h2 dir="auto">Assalam o alaikum, ${esc(me.name)}</h2><div class="stats">${tiles}</div>${alerts()}</div>`};
+  return `<div class="pad" style="padding-bottom:0"><div class="stats">${tiles}</div>${alerts()}</div>`};
 const alerts=()=>{const n=staff()?(data.leaves||[]).filter(l=>l.status==='Pending').length:0;return n?`<button class="alt" data-act="tab" data-id="leave">${n} leave application(s) waiting</button>`:''};
 
 const gradeInsights=uid=>{
@@ -662,7 +665,7 @@ profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
   return `<div class="pad"><div class="row"><button type="button" class="avbtn" data-act="picopen" aria-label="Change picture" aria-expanded="${picOpen}">${av(me.name,1)}<span>${ico('camera')}</span></button><span><b dir="auto">${esc(me.name)}</b><br><small>${esc(me.role)} ${esc(className(me.classId))}</small></span></div>
   ${picOpen?`<div class="card"><b>Profile picture</b><div class="pgrid">${AVATARS.map((p,i)=>`<button data-act="pickav" data-id="${i}" class="${me.photo===p?'sel':''}"><img src="${p}" alt=""></button>`).join('')}</div><button class="alt" data-act="pphoto">Use my own photo</button>${me.photo?'<button class="alt" data-act="noav">Remove picture</button>':''}<button class="alt" data-act="picopen">Close</button></div>`:''}
   ${me.role==='student'?(()=>{const all=hwOnly().length,d=hwOnly().filter(h=>has(h,'done')).length,p=all?Math.round(d/all*100):0;return `<div class="pie" style="--p:${p}%"><b>${p}%</b></div><p style="text-align:center">${d} of ${all} homework done</p>`})():''}
-  <div class="card">${me.role==='admin'?userCounts():`Homework posts: ${data.hw?.length||0}`}</div>${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="leave">Leave applications</button>${staff()?'<button data-act="tab" data-id="records">Student records</button>':''}<button data-act="tab" data-id="datesheet">Exam date sheet</button>${me.role!=='student'?'<button data-act="tab" data-id="staffatt">Teacher attendance</button>':''}${me.role!=='teacher'?'<button data-act="tab" data-id="suggest">Suggestion box</button><button data-act="tab" data-id="library">Library</button>':''}${staff()?'<button data-act="tab" data-id="messages">Messages</button>':''}<button data-act="tab" data-id="gallery">School gallery</button><button data-act="tab" data-id="notes">Study notes</button><button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="quiz">Quiz polls</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<label class="card row" style="grid-column:1/-1">A<input id="sizer" type="range" min="13" max="21" aria-label="Text size" value="${parseInt(getComputedStyle(document.body).fontSize)}"><b style="font-size:1.4em">A</b></label><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
+  ${me.role==='admin'?'':`<div class="card">Homework posts: ${data.hw?.length||0}</div>`}${attCard()}<button data-act="tab" data-id="results">Exam results</button><button data-act="tab" data-id="timetable">Timetable</button>${me.role==='student'?'<button data-act="tab" data-id="todo">My to-do list</button>':''}<button data-act="tab" data-id="leave">Leave applications</button>${staff()?'<button data-act="tab" data-id="records">Student records</button>':''}<button data-act="tab" data-id="datesheet">Exam date sheet</button>${me.role!=='student'?'<button data-act="tab" data-id="staffatt">Teacher attendance</button>':''}${me.role!=='teacher'?'<button data-act="tab" data-id="suggest">Suggestion box</button><button data-act="tab" data-id="library">Library</button>':''}${staff()?'<button data-act="tab" data-id="messages">Messages</button>':''}<button data-act="tab" data-id="gallery">School gallery</button><button data-act="tab" data-id="notes">Study notes</button><button data-act="tab" data-id="saved">Saved posts</button><button data-act="tab" data-id="quiz">Quiz polls</button><button data-act="tab" data-id="calendar">Calendar</button>${staff()?'<button data-act="random">Pick a random student</button>':''}<label class="card row" style="grid-column:1/-1">A<input id="sizer" type="range" min="13" max="21" aria-label="Text size" value="${parseInt(getComputedStyle(document.body).fontSize)}"><b style="font-size:1.4em">A</b></label><button data-act="tab" data-id="timer">Study timer</button>${me.role==='admin'?'<button data-act="tab" data-id="admin">Admin panel</button>':''}<button class="alt" data-act="pw">Change password</button><button class="alt" data-act="out">Log out</button></div>`},
 admin(){return `<div class="pad"><h2>Admin panel</h2><div class="card">${userCounts()}</div>${bannerCard()}<div class="card"><b>Data backup</b><button class="alt" data-act="backup" data-id="students">Students</button><button class="alt" data-act="backup" data-id="attendance">Attendance</button><button class="alt" data-act="backup" data-id="results">Results</button><button class="alt" data-act="backup" data-id="users">All accounts</button></div><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
   ${(data.classes||[]).map(c=>`<div class="card row"><span dir="auto">${esc(c.name)}</span><button class="ic" data-act="dclass" data-id="${c.id}" aria-label="Delete class">${ico('trash-2')}</button></div>`).join('')}
   <input id="uq" type="search" placeholder="Search by name or email" value="${esc(uq)}">
@@ -714,9 +717,17 @@ function groupMenu(ms){
   }
 }
 
-let picOpen=false;
+let picOpen=false,greeted=false;
+function greet(){
+  if(greeted)return;greeted=true;
+  const d=document.createElement('div');d.id='hello';d.setAttribute('role','dialog');d.setAttribute('aria-labelledby','hello-t');
+  d.innerHTML=`<div class="card"><button type="button" aria-label="Close">×</button><h2 id="hello-t" dir="auto">Assalam o alaikum, ${esc(me.name)}</h2></div>`;
+  d.querySelector('button').onclick=()=>d.remove();
+  document.body.append(d);setTimeout(()=>d.remove(),3000);
+}
 function render(){
   if(!me)return;if(me.role==='pending')return applyScreen();if(!views[tab])return;
+  greet();
   const el=document.activeElement,focus=app.contains(el)&&(el.id==='q'||el.id==='uq'?{id:el.id}:el.form&&{f:el.form.id+(el.form.dataset.id||''),n:el.name});
   // keep typed text when live data redraws the page
   const keep=[...app.querySelectorAll('form')].map(f=>[f.id+(f.dataset.id||''),[...f.elements].map(e=>e.value),[...f.elements].map(e=>e.checked)]);
