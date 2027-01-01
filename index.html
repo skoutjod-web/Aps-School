@@ -216,8 +216,7 @@ A.onAuthStateChanged(auth,user=>{
   meSub=F.onSnapshot(ref,s=>{
     if(!s.exists()){if(!s.metadata.fromCache)F.setDoc(ref,{name:newName||user.displayName||user.email,email:user.email,role:'pending',classId:''}).catch(fail);return}
     stop();me={id:user.uid,...s.data()};
-    if(me.role==='parent'){tab='parent';F.onSnapshot&&subs.push(F.onSnapshot(F.query(F.collection(db,'remarks'),F.where('uid','==',me.childId||'-')),q=>{data.remarks=q.docs.map(d=>d.data());render()},()=>{}));const c=n=>F.collection(db,n),mine=n=>F.query(c(n),F.where('uid','==',me.childId||'-'));
-      watch('classes',c('classes'));watch('diary',mine('diary'));watch('myatt',mine('attendance'));watch('results',mine('results'));watch('notices',F.query(c('notices'),F.where('audience','in',['all',me.classId||'all'])));return}
+    if(me.role==='parent'){tab='parent';startParent();return}
     if(!['admin','teacher','student'].includes(me.role)){
       if(me.role==='pending')return applyStart();
       app.innerHTML=`<h1>${me.role==='disabled'?'Account deactivated':'Waiting for admin approval'}</h1><p>Please contact your school admin.</p><button data-act="out">Sign out</button>`;return}
@@ -235,6 +234,22 @@ A.onAuthStateChanged(auth,user=>{
     if(me.role==='student')watch('myatt',F.query(col('attendance'),F.where('uid','==',me.id)));
   },fail);
 });
+
+// each child has its own data: pick the active one, then (re)load
+function startParent(){
+  me.kids||=(me.children?.length?me.children:[{id:me.childId,name:me.childName,classId:me.classId}]).filter(k=>k.id);
+  const want=getParentMeta().activeChildId,k=me.kids.find(x=>x.id===want)||me.kids[0];
+  if(k)Object.assign(me,{childId:k.id,childName:k.name,classId:k.classId});
+  const c=n=>F.collection(db,n),mine=n=>F.query(c(n),F.where('uid','==',me.childId||'-'));
+  subs.push(F.onSnapshot(mine('remarks'),q=>{data.remarks=q.docs.map(d=>d.data());render()},()=>{}));
+  watch('classes',c('classes'));watch('diary',mine('diary'));watch('myatt',mine('attendance'));watch('results',mine('results'));
+  watch('notices',F.query(c('notices'),F.where('audience','in',['all',me.classId||'all'])));
+}
+function linkKids(ids,changed){
+  const kids=ids.map(id=>{const k=changed?.id===id?changed:data.users.find(u=>u.id===id);return{id,name:k?.name||'Child',classId:k?.classId||''}});
+  return{childId:kids[0].id,childName:kids[0].name,classId:kids[0].classId,childIds:ids,children:kids,classIds:[...new Set(kids.map(k=>k.classId))]};
+}
+const kidIds=u=>u.childIds?.length?u.childIds:u.childId?[u.childId]:[];
 
 function loginView(){
   const reg=location.hash==='#register';
@@ -622,7 +637,7 @@ profile(){const u=data.users||[],n=r=>u.filter(x=>x.role===r).length;
 admin(){return `<div class="pad"><h2>Admin panel</h2><div class="card"><b>Data backup</b><button class="alt" data-act="backup" data-id="students">Students</button><button class="alt" data-act="backup" data-id="attendance">Attendance</button><button class="alt" data-act="backup" data-id="results">Results</button><button class="alt" data-act="backup" data-id="users">All accounts</button></div><form id="class" class="card"><input name="name" placeholder="New class, e.g. Grade 8-A" required><button>Add class</button></form>
   ${(data.classes||[]).map(c=>`<div class="card row"><span dir="auto">${esc(c.name)}</span><button class="ic" data-act="dclass" data-id="${c.id}" aria-label="Delete class">${ico('trash-2')}</button></div>`).join('')}
   <input id="uq" type="search" placeholder="Search by name or email" value="${esc(uq)}">
-  ${(data.users||[]).filter(u=>u.id!==me.id).sort((a,b)=>(b.role==='pending')-(a.role==='pending')).map(u=>`<form class="card user" data-id="${u.id}" data-k="${esc((u.name+' '+u.email).toLowerCase())}"><b dir="auto">${esc(u.name)}</b><br><small>${esc(u.email)}</small><select name="role">${opts(['pending','student','teacher','parent','admin','disabled'].map(r=>[r,r,u.role]))}</select><select name="classId"><option value="">No class</option>${classOpts(u.classId)}</select><select name="childId" aria-label="Child (for parents)"><option value="">Child (for parents)</option>${opts(students_().map(k=>[k.id,k.name,u.childId]))}</select><input name="rollNo" placeholder="Roll No. (e.g. 12)" value="${esc(u.rollNo||'')}"><input name="phone" type="tel" placeholder="Guardian phone" value="${esc(u.phone||'')}"><label>Birthday<input name="dob" type="date" value="${esc(u.dob||'')}"></label><button>Save user</button><div class="row"><button type="button" class="alt" data-act="buser" data-id="${u.id}" style="color:#dc2743">${u.role==='disabled'?'Blocked':'Block user'}</button><button type="button" class="alt" data-act="duser" data-id="${u.id}" style="color:#dc2743">${ico('trash-2')} Delete user</button></div></form>`).join('')}</div>`}
+  ${(data.users||[]).filter(u=>u.id!==me.id).sort((a,b)=>(b.role==='pending')-(a.role==='pending')).map(u=>`<form class="card user" data-id="${u.id}" data-k="${esc((u.name+' '+u.email).toLowerCase())}"><b dir="auto">${esc(u.name)}</b><br><small>${esc(u.email)}</small><select name="role">${opts(['pending','student','teacher','parent','admin','disabled'].map(r=>[r,r,u.role]))}</select><select name="classId"><option value="">No class</option>${classOpts(u.classId)}</select><details><summary>Children (for parents): ${kidIds(u).length} linked</summary><div style="max-height:180px;overflow:auto">${students_().map(k=>`<label class="row"><input type="checkbox" name="kid" value="${k.id}" style="width:auto" ${kidIds(u).includes(k.id)?'checked':''}><span dir="auto">${esc(k.name)} <small>${esc(className(k.classId))}</small></span></label>`).join('')}</div></details><input name="rollNo" placeholder="Roll No. (e.g. 12)" value="${esc(u.rollNo||'')}"><input name="phone" type="tel" placeholder="Guardian phone" value="${esc(u.phone||'')}"><label>Birthday<input name="dob" type="date" value="${esc(u.dob||'')}"></label><button>Save user</button><div class="row"><button type="button" class="alt" data-act="buser" data-id="${u.id}" style="color:#dc2743">${u.role==='disabled'?'Blocked':'Block user'}</button><button type="button" class="alt" data-act="duser" data-id="${u.id}" style="color:#dc2743">${ico('trash-2')} Delete user</button></div></form>`).join('')}</div>`}
 };
 
 let shown;
@@ -638,13 +653,13 @@ function render(){
   if(!me)return;if(me.role==='pending')return applyScreen();if(!views[tab])return;
   const el=document.activeElement,focus=app.contains(el)&&(el.id==='q'||el.id==='uq'?{id:el.id}:el.form&&{f:el.form.id+(el.form.dataset.id||''),n:el.name});
   // keep typed text when live data redraws the page
-  const keep=[...app.querySelectorAll('form')].map(f=>[f.id+(f.dataset.id||''),[...f.elements].map(e=>e.value)]);
+  const keep=[...app.querySelectorAll('form')].map(f=>[f.id+(f.dataset.id||''),[...f.elements].map(e=>e.value),[...f.elements].map(e=>e.checked)]);
   const y=app.querySelector('.sheet')?.scrollTop, x=app.querySelector('.stories')?.scrollLeft, bx=app.querySelector('.slides')?.scrollLeft;
   const tabs=me.role==='parent'?[['parent','home'],['messages','send'],['gallery','aperture']]:[['home','home'],['copies','layers'],['notices','bell-ring'],...(staff()?[['new','plus-circle']]:[]),['profile','user-circle']];
   app.innerHTML=`<header><span class="brand">${MARK}<span class="logo">APS KOTDIJI</span></span><button class="ic" data-act="lang" style="margin-inline-start:auto">${lang==='ur'?'EN':'اردو'}</button><button class="ic" data-act="theme" aria-label="Dark mode">${ico('moon')}</button></header>${views[tab]()}${sheet()}<nav>${tabs.map(([t,i])=>`<button class="ic ${t===tab?'on':''}" data-act="tab" data-id="${t}" aria-label="${t}">${ico(i)}<span>${({home:'Home',copies:'Copies',notices:'Notices',new:'New',profile:'Profile',parent:'Home',messages:'Messages',gallery:'Gallery'})[t]}</span>${t==='notices'&&tab!=='notices'&&unread()?`<sup class="badge" style="background:#ed4956">${unread()}</sup>`:''}</button>`).join('')}</nav>`;
   shown=open;
   if(tab==='notices')try{localStorage.setItem(readKey(),Date.now())}catch{}
-  for(const f of app.querySelectorAll('form')){const k=keep.find(z=>z[0]===f.id+(f.dataset.id||''));if(k)[...f.elements].forEach((e,i)=>{if(e.tagName!=='BUTTON'&&k[1][i])e.value=k[1][i]})}
+  for(const f of app.querySelectorAll('form')){const k=keep.find(z=>z[0]===f.id+(f.dataset.id||''));if(k)[...f.elements].forEach((e,i)=>{if(e.type==='checkbox'||e.type==='radio')e.checked=k[2][i];else if(e.tagName!=='BUTTON'&&k[1][i])e.value=k[1][i]})}
   if(y)app.querySelector('.sheet').scrollTop=y;
   if(x)app.querySelector('.stories').scrollLeft=x;
   if(focus){const t=focus.f?[...app.querySelectorAll('form')].find(f=>f.id+(f.dataset.id||'')===focus.f)?.elements.namedItem(focus.n):app.querySelector('#'+focus.id);t?.focus({preventScroll:true})}
@@ -790,7 +805,7 @@ Object.assign(views,{
 });
 const absent=()=>(data.myatt||[]).some(a=>a.date===day&&a.status==='Absent');
 const absentCard=()=>absent()?`<div class="card" role="alert" style="border:2px solid #dc2743"><b>${isPar()?txt(me.childName)+' '+T('was marked absent today.'):T('You were marked absent today.')}</b></div>`:'';
-const links=()=>[['lost','Lost and found'],['admissions','Admissions'],['seating','Exam seating plan'],['diary','Diary and behaviour'],['syllabus','Syllabus'],['meet','Parent-teacher meetings'],['subst','Substitutions']].filter(([k])=>k==='admissions'||k==='seating'?me.role==='admin':k==='subst'?staff():k!=='meet'||me.role!=='student').map(([k,t])=>btn('tab',k,t)).join('');
+const links=()=>[['lost','Lost and found'],['admissions','Admissions'],['seating','Exam seating plan'],['diary','Diary and behaviour'],['syllabus','Syllabus'],['meet','Parent-teacher meetings'],['subst','Substitutions'],['oq','Online quizzes']].filter(([k])=>k==='oq'?me.role!=='parent':k==='admissions'||k==='seating'?me.role==='admin':k==='subst'?staff():k!=='meet'||me.role!=='student').map(([k,t])=>btn('tab',k,t)).join('');
 const oldParent=views.parent,oldProfile=views.profile,oldHome=views.home;
 views.parent=()=>absentCard()+oldParent.call(views)+`<div class="pad">${links()}</div>`;
 views.profile=()=>oldProfile.call(views)+`<div class="pad">${links()}</div>`;
@@ -827,10 +842,14 @@ app.addEventListener('submit',async e=>{
     if(f.id==='photo'&&!pics.gallery)return toast('Add a photo first');
     if(f.id==='periods'){await F.updateDoc(F.doc(db,'classes',f.dataset.id),v);return toast('Periods saved')}
     if(['msg','photo','note','class','hw','notice','comment','result','edit','qb','paper','idea','loan','diaryf','sylf','meetf','substf'].includes(f.id))f.reset();
-    if(f.classList.contains('user')){const k=data.users.find(u=>u.id===v.childId);
-      if(v.role==='parent'){if(!k)return toast('Choose the parent\'s child');v.classId=k.classId;v.childName=k.name}else v.childId=''}
+    if(f.classList.contains('user')){const ids=new FormData(f).getAll('kid');delete v.kid;
+      if(v.role==='parent'){if(!ids.length)return toast('Choose at least one child');Object.assign(v,linkKids(ids))}
+      else Object.assign(v,{childId:'',childName:'',childIds:[],children:[],classIds:[]})}
     if(f.classList.contains('user')&&v.role==='disabled'&&data.users.find(u=>u.id===f.dataset.id)?.role!=='disabled')Object.assign(v,blockPatch(f.dataset.id));
-    if(f.classList.contains('user'))await F.updateDoc(F.doc(db,'users',f.dataset.id),v);
+    if(f.classList.contains('user')){const id=f.dataset.id,old=data.users.find(u=>u.id===id);
+      await F.updateDoc(F.doc(db,'users',id),v);
+      // keep parents' copy of the child's class up to date
+      if(v.role==='student')for(const p of data.users.filter(u=>u.role==='parent'&&kidIds(u).includes(id)))await F.updateDoc(F.doc(db,'users',p.id),linkKids(kidIds(p),{id,name:old?.name,classId:v.classId}))}
     if(f.id==='result'){await add({...v,classId:data.users.find(u=>u.id===v.uid).classId,at},'results');toast('Result saved')}
     if(f.id==='edit'){await F.updateDoc(F.doc(db,'homework',f.dataset.id),v);tab='home';render();toast('Saved')}
     if(f.id==='qb'){const box=app.querySelector('#hw [name=body]'),line=[v.q,v.a,v.b,v.c,v.d].map(x=>x.replaceAll('|','/').trim()).filter(Boolean).join(' | ');box.value=(box.value?box.value+'\n':'')+line;app.querySelector('#hw [name=kind]').value='quiz';toast('Question added. Tap Share when finished.');return}
@@ -902,33 +921,13 @@ function saveParentMeta(m){
   try{localStorage.setItem(PARENT_META_KEY,JSON.stringify(m))}catch{}
 }
 function parentChildren(){
-  const kids=(data.users||[]).filter(u=>u.role==='student');
-  const linked=[];
-  if(me?.childId){
-    const k=kids.find(x=>x.id===me.childId);
-    if(k)linked.push({id:k.id,name:k.name,classId:k.classId});
-    else linked.push({id:me.childId,name:me.childName||'Linked child',classId:me.classId||''});
-  }
-  if(Array.isArray(me?.children)){
-    me.children.forEach(c=>{
-      if(c&&c.id&&!linked.some(x=>x.id===c.id))linked.push({id:c.id,name:c.name||'Child',classId:c.classId||''});
-    });
-  }
-  if(Array.isArray(me?.childIds)){
-    me.childIds.forEach(id=>{
-      if(id&&!linked.some(x=>x.id===id)){
-        const k=kids.find(x=>x.id===id);
-        linked.push({id,name:k?.name||'Child',classId:k?.classId||''});
-      }
-    });
-  }
-  return linked;
+  return me?.kids||[];
 }
 function activeParentChild(){
   const kids=parentChildren();
   const meta=getParentMeta();
   if(!kids.length)return {id:me?.childId||'',name:me?.childName||'No child linked yet',classId:me?.classId||''};
-  return kids.find(k=>k.id===meta.activeChildId)||kids[0];
+  return kids.find(k=>k.id===me.childId)||kids[0];
 }
 function parentDigestCard(childId){
   const att=(data.myatt||[]);
@@ -994,7 +993,7 @@ app.addEventListener('click',e=>{
     const meta=getParentMeta();
     meta.activeChildId=id;
     saveParentMeta(meta);
-    render();
+    stop();startParent();render();
     toast('Switched child');
   }
   if(act==='pconsent'){
@@ -1859,6 +1858,99 @@ app.addEventListener('submit', async e => {
   logAdminAction('Update moderation', `${uid} (${meta[uid].scope}, ${dur})`);
   render();
   toast('Moderation settings saved');
+});
+
+
+// --- Online quizzes: timed, answer key hidden from students, marked by the teacher's app ---
+let oqId='',oqRun=null,oqSub;const oqDone=new Set();
+const oqRef=(...p)=>F.doc(db,'online_quizzes',...p);
+loaders.oq=()=>{oqSub?.();oqId='';load('oqs','online_quizzes',...byClass())};
+const clockText=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+function oqMark(){
+  const z=data.oqs?.find(x=>x.id===oqId);if(!z||!data.oqKey||!staff())return;
+  for(const a of data.oqTries||[]){
+    const id='quiz_'+z.id+'_'+a.uid;
+    if(!a.submittedAt||oqDone.has(id)||(data.results||[]).some(r=>r.id===id))continue;
+    oqDone.add(id);
+    const marks=data.oqKey.filter((k,i)=>a.answers[i]===k).length;
+    F.setDoc(F.doc(db,'results',id),{uid:a.uid,classId:a.classId,exam:'Quiz: '+z.title,subject:z.subject,marks,total:data.oqKey.length,at:F.serverTimestamp()}).catch(e=>{oqDone.delete(id);fail(e)});
+  }
+}
+async function oqOpen(id){
+  oqSub?.();oqId=id;data.oqTries=null;data.oqKey=null;data.oqMine=null;render();if(!id)return;
+  try{
+    if(staff()){
+      data.oqKey=(await F.getDoc(oqRef(id,'secure','key'))).data()?.answers;
+      oqSub=F.onSnapshot(F.collection(db,'online_quizzes',id,'attempts'),s=>{data.oqTries=s.docs.map(d=>({...d.data(),uid:d.id}));oqMark();render()},fail);
+    }else oqSub=F.onSnapshot(oqRef(id,'attempts',me.id),s=>{data.oqMine=s.exists()?s.data():false;render()},fail);
+    subs.push(oqSub);
+  }catch(e){fail(e)}
+}
+async function oqStart(){
+  const z=data.oqs.find(x=>x.id===oqId),id=oqId;if(!z)return;
+  try{
+    const ref=oqRef(id,'attempts',me.id);let a=(await F.getDoc(ref)).data();
+    if(!a){await F.setDoc(ref,{uid:me.id,name:me.name,classId:me.classId,startedAt:F.serverTimestamp()});a=(await F.getDoc(ref)).data()}
+    if(a.submittedAt)return toast('You already did this quiz');
+    const paper=(await F.getDoc(oqRef(id,'secure','paper'))).data();
+    oqRun={id,uid:me.id,title:z.title,questions:paper.questions,answers:paper.questions.map(()=>-1),end:a.startedAt.toMillis()+z.minutes*60000};
+    render();
+  }catch(e){fail(e)}
+}
+async function oqSubmit(){
+  const r=oqRun;if(!r||r.busy)return;r.busy=true;
+  try{await F.updateDoc(oqRef(r.id,'attempts',r.uid),{answers:r.answers,submittedAt:F.serverTimestamp()});oqRun=null;render();toast('Quiz submitted')}
+  catch(e){if(e.code==='permission-denied'){oqRun=null;render();toast('Time is over, so the quiz was not accepted. Ask your teacher.')}else{r.busy=false;fail(e)}}
+}
+setInterval(()=>{
+  if(!oqRun)return;if(me?.id!==oqRun.uid){oqRun=null;return}
+  const c=document.getElementById('oqclock');if(c)c.textContent=clockText(oqRun.end-Date.now());
+  if(Date.now()>=oqRun.end)oqSubmit();
+},1000);
+views.oq=()=>{
+  const z=data.oqs?.find(x=>x.id===oqId),r=oqRun;
+  if(r&&r.id===oqId)return page(r.title,'oqs',`<h3>Time left: <span id="oqclock">${clockText(r.end-Date.now())}</span></h3><form id="oqtake">${r.questions.map((x,i)=>`<div class="card"><b dir="auto">${i+1}. ${esc(x.q)}</b>${x.choices.map((c,j)=>`<label class="row"><input type="radio" name="q${i}" value="${j}" style="width:auto" ${r.answers[i]===j?'checked':''}><span dir="auto">${esc(c)}</span></label>`).join('')}</div>`).join('')}<button>Submit quiz</button></form>`);
+  if(z){
+    const mine=data.oqMine;let body=`<p>${esc(z.subject)}, ${z.count} questions, ${z.minutes} minutes</p>`;
+    if(staff())body+=(data.oqTries||[]).map(a=>{const res=(data.results||[]).find(x=>x.id==='quiz_'+z.id+'_'+a.uid);return `<div class="card row"><span dir="auto">${esc(a.name)}<br><small>${a.submittedAt?(res?'Score '+esc(res.marks)+'/'+esc(res.total):'Submitted, marking'):'Started, not submitted'}</small></span>${btn('oqreset',a.uid,'Allow retake')}</div>`}).join('')||'<p>No attempts yet.</p>';
+    if(staff())body+=btn('oqtoggle',z.id,z.open?'Close quiz':'Reopen quiz')+btn('oqdel',z.id,'Delete quiz');
+    else if(mine===null)body+='<p>Loading…</p>';
+    else if(mine?.submittedAt)body+='<p>Submitted. Your score appears in Results after your teacher’s app marks it.</p>';
+    else body+=z.open?`<p>The timer starts when you tap Start and keeps running if you leave.</p>${btn('oqstart',z.id,'Start')}`:'<p>This quiz is closed.</p>';
+    return page(z.title,'oqs',btn('oqopen','','All quizzes')+body);
+  }
+  const make=staff()?`<form id="oqf" class="card">${classPick()}<select name="subject">${subj()}</select><input name="title" placeholder="Quiz title" dir="auto" required><input name="minutes" type="number" min="1" max="180" placeholder="Minutes allowed" required><textarea name="questions" rows="6" dir="auto" placeholder="One question per line:&#10;Question | right answer | wrong | wrong" required></textarea><button>Publish quiz</button></form>`:'';
+  return page('Online quizzes','oqs',make+list(recent(data.oqs),x=>`<b>${txt(x.title)}</b><br><small>${txt(className(x.classId))}, ${esc(x.subject)}, ${x.minutes} min${x.open?'':', closed'}</small>${btn('oqopen',x.id,'Open')}`,'No quizzes yet.'));
+};
+app.addEventListener('change',e=>{if(e.target.form?.id==='oqtake'&&oqRun)oqRun.answers[+e.target.name.slice(1)]=+e.target.value});
+app.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const{act,id}=b.dataset;
+  try{
+    if(act==='oqopen')await oqOpen(id);
+    if(act==='oqstart')await oqStart();
+    if(act==='oqtoggle')await F.updateDoc(oqRef(id),{open:!data.oqs.find(x=>x.id===id).open});
+    if(act==='oqreset'&&confirm('Delete this attempt and its score?')){const rid='quiz_'+oqId+'_'+id;
+      if((data.results||[]).some(r=>r.id===rid))await F.deleteDoc(F.doc(db,'results',rid));
+      await F.deleteDoc(oqRef(oqId,'attempts',id));oqDone.delete(rid)}
+    if(act==='oqdel'&&confirm('Delete this quiz? Saved scores stay in Results.')){
+      oqSub?.();await F.deleteDoc(oqRef(id,'secure','paper'));await F.deleteDoc(oqRef(id,'secure','key'));await F.deleteDoc(oqRef(id));oqId='';render()}
+  }catch(err){fail(err)}
+});
+app.addEventListener('submit',async e=>{
+  const f=e.target;if(f.id==='oqtake'){e.preventDefault();if(oqRun&&(oqRun.answers.every(a=>a>=0)||confirm('Some questions are blank. Submit anyway?')))await oqSubmit();return}
+  if(f.id!=='oqf')return;e.preventDefault();
+  const v=Object.fromEntries(new FormData(f)),classId=v.classId||me.classId;
+  const qs=questions({body:v.questions});
+  if(!classId)return toast('Choose a class');
+  if(!qs.length||qs.length!==v.questions.split('\n').filter(l=>l.trim()).length)return toast('Each line needs: Question | right answer | wrong');
+  const paper=[],key=[];
+  for(const x of qs){const c=[...x.choices];for(let i=c.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[c[i],c[j]]=[c[j],c[i]]}paper.push({q:x.q,choices:c});key.push(c.indexOf(x.right))}
+  try{
+    const ref=F.doc(F.collection(db,'online_quizzes')),w=F.writeBatch(db);
+    w.set(ref,{classId,title:v.title.trim(),subject:v.subject,minutes:+v.minutes,count:qs.length,open:true,by:me.name,at:F.serverTimestamp()});
+    w.set(oqRef(ref.id,'secure','paper'),{questions:paper});w.set(oqRef(ref.id,'secure','key'),{answers:key});
+    await w.commit();f.reset();app.querySelector('#oqf')?.reset();toast('Quiz published');
+  }catch(err){fail(err)}
 });
 
 </script>
